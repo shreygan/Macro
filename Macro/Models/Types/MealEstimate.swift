@@ -2,7 +2,7 @@
 //  MealEstimate.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/26/26.
+//  Created by Shrey Gangwar on 2026-10-26.
 //
 
 import Foundation
@@ -364,11 +364,27 @@ extension MealEstimate {
     }
 
     func summary(description: String) -> EstimateSummary {
-        EstimateSummary(
+        let iceLines = iceAssumptions
+        let modelLines =
+            iceLines.isEmpty
+            ? assumptions : assumptions.filter { !$0.lowercased().hasPrefix("ice fraction") }
+        return EstimateSummary(
             isLowConfidence: items.contains { $0.confidence == .low },
             singlePortion: items.count == 1 ? items.first?.estimatedPortion : nil,
-            assumptions: assumptions + weightStateAssumptions(description: description)
+            assumptions: modelLines + iceLines + weightStateAssumptions(description: description)
         )
+    }
+
+    private var iceAssumptions: [String] {
+        items
+            .filter { $0.drinkVolumeML != nil && $0.iceFraction >= 0.05 && ($0.eatenGrams ?? 0) <= 0 }
+            .map { item in
+                let share = (min(item.iceFraction, 1) * 20).rounded() / 20
+                let percent = share.formatted(.percent.precision(.fractionLength(0)))
+                return items.count == 1
+                    ? String(localized: "Ice not counted: about \(percent)")
+                    : String(localized: "Ice not counted: about \(percent) (\(item.name))")
+            }
     }
 
     func weightStateAssumptions(description: String) -> [String] {
