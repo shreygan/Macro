@@ -11,6 +11,11 @@ enum MacroSanityCheck {
         case sizeOnly
     }
 
+    enum Wording {
+        case standard
+        case estimate
+    }
+
     struct Values: Equatable {
         var calories: Double
         var protein: Double
@@ -105,8 +110,13 @@ enum MacroSanityCheck {
     static let maxCalories: Double = 5000
     static let maxMacroGrams: Double = 500
 
-    static func issue(for values: Values, scope: Scope = .full, alcoholCalories: Double? = nil) -> String? {
-        if let issue = sizeIssue(for: values) { return issue }
+    static func issue(
+        for values: Values,
+        scope: Scope = .full,
+        alcoholCalories: Double? = nil,
+        wording: Wording = .standard
+    ) -> String? {
+        if let issue = sizeIssue(for: values, wording: wording) { return issue }
         guard scope == .full else { return nil }
 
         if let issue = alcoholIssue(calories: values.calories, alcoholCalories: alcoholCalories) {
@@ -117,6 +127,12 @@ enum MacroSanityCheck {
             let weightLabel = weightText(values)
             let macroGrams = values.protein + values.carbs + values.fat
             if macroGrams > weight + max(1, weight * 0.05) {
+                if wording == .estimate {
+                    return String(
+                        localized:
+                            "Protein, carbs and fat add up to \(grams(macroGrams)), but the whole portion was estimated at \(weightLabel), so one of them is likely off."
+                    )
+                }
                 return String(
                     localized:
                         "Protein, carbs and fat add up to \(grams(macroGrams)), more than the \(weightLabel) serving weight."
@@ -124,6 +140,12 @@ enum MacroSanityCheck {
             }
 
             if values.calories > weight * 9.5 && values.calories - weight * 9 > 10 {
+                if wording == .estimate {
+                    return String(
+                        localized:
+                            "\(kcal(values.calories)) in \(weightLabel) is denser than pure fat (9 kcal per gram), so the calories or the weight is likely off."
+                    )
+                }
                 return String(
                     localized:
                         "\(kcal(values.calories)) in \(weightLabel) is more than pure fat, the densest food at 9 kcal per gram."
@@ -140,6 +162,12 @@ enum MacroSanityCheck {
         let excess = values.calories - expected
 
         if shortfall > max(30, expected * 0.3) {
+            if wording == .estimate {
+                return String(
+                    localized:
+                        "Calories don't match the macros: protein, carbs and fat make about \(kcal(expected)), not \(kcal(values.calories)), so one of them is likely off."
+                )
+            }
             guard values.calories > 0 else {
                 return String(
                     localized:
@@ -153,6 +181,12 @@ enum MacroSanityCheck {
         }
 
         if excess >= 250 && values.calories > expected * 2.5 {
+            if wording == .estimate {
+                return String(
+                    localized:
+                        "Calories don't match the macros: protein, carbs and fat make only about \(kcal(expected)), not \(kcal(values.calories)), so one of them is likely off. This can be normal for alcoholic drinks."
+                )
+            }
             return String(
                 localized:
                     "Calories (\(kcal(values.calories))) are much higher than protein, carbs and fat add up to (about \(kcal(expected))). This can be normal for alcohol, or the label may be in kJ."
@@ -172,8 +206,13 @@ enum MacroSanityCheck {
         )
     }
 
-    private static func sizeIssue(for values: Values) -> String? {
+    private static func sizeIssue(for values: Values, wording: Wording) -> String? {
         if values.calories > maxCalories {
+            if wording == .estimate {
+                return String(
+                    localized: "\(kcal(values.calories)) is unusually high, so the portion or serving size is likely off."
+                )
+            }
             return String(localized: "\(kcal(values.calories)) is unusually high.")
         }
 
@@ -183,6 +222,12 @@ enum MacroSanityCheck {
             (String(localized: "Fat"), values.fat),
         ]
         if let (name, value) = macros.first(where: { $0.1 > maxMacroGrams }) {
+            if wording == .estimate {
+                return String(
+                    localized:
+                        "\(name) (\(grams(value))) is unusually high, so the portion or serving size is likely off."
+                )
+            }
             return String(localized: "\(name) (\(grams(value))) is unusually high.")
         }
 
