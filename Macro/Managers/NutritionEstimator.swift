@@ -2,7 +2,7 @@
 //  NutritionEstimator.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/26/26.
+//  Created by Shrey Gangwar on 2026-10-26.
 //
 
 import Foundation
@@ -41,7 +41,7 @@ enum EstimatorError: Error, Equatable {
     case unavailable(String)
     case offline
     case serviceUnavailable
-    case quotaReached(resetDate: Date?)
+    case quotaReached
     case rateLimited(resetDate: Date?)
     case blocked
     case refused
@@ -67,25 +67,14 @@ enum EstimatorError: Error, Equatable {
         }
     }
 
-    var quotaResetDate: Date? {
-        guard case .quotaReached(let resetDate) = self else { return nil }
-        return resetDate
-    }
-
-    var isQuotaReached: Bool {
-        guard case .quotaReached = self else { return false }
-        return true
-    }
+    var isQuotaReached: Bool { self == .quotaReached }
 
     var message: String? {
         switch self {
         case .unavailable, .cancelled: nil
         case .offline: String(localized: "AI estimates need an internet connection.")
         case .serviceUnavailable, .timedOut: String(localized: "Try again in a little while.")
-        case .quotaReached(let resetDate):
-            resetDate.map {
-                String(localized: "Resets \($0.formatted(.relative(presentation: .named)))")
-            }
+        case .quotaReached: String(localized: "Resets around midnight")
         case .rateLimited: String(localized: "Try again in a moment.")
         case .blocked, .refused: String(localized: "Try different photos or a different description.")
         case .tooLarge: String(localized: "Try fewer photos or a shorter description.")
@@ -150,6 +139,8 @@ final class NutritionEstimator {
     static let shared = NutritionEstimator()
 
     let cloudModel = PrivateCloudComputeLanguageModel()
+
+    private(set) var lastQuotaRefusal: PrivateCloudComputeLanguageModel.Error.QuotaLimitReached?
 
     var showsAIFeatures: Bool {
         if case .unavailable(.deviceNotEligible) = cloudModel.availability { return false }
@@ -365,6 +356,9 @@ final class NutritionEstimator {
             }
         } catch {
             if work.isCancelled, !Task.isCancelled { throw .timedOut }
+            if case .quotaLimitReached(let refusal)? = error as? PrivateCloudComputeLanguageModel.Error {
+                lastQuotaRefusal = refusal
+            }
             throw Self.mapped(error)
         }
     }
@@ -436,7 +430,7 @@ final class NutritionEstimator {
         if let error = error as? PrivateCloudComputeLanguageModel.Error {
             switch error {
             case .networkFailure: return .offline
-            case .quotaLimitReached(let info): return .quotaReached(resetDate: info.resetDate)
+            case .quotaLimitReached: return .quotaReached
             case .serviceUnavailable: return .serviceUnavailable
             @unknown default: return .failed(String(describing: error))
             }

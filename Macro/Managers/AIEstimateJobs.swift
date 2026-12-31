@@ -19,7 +19,6 @@ final class AIEstimateJobs {
         case failed(
             title: String,
             message: String?,
-            resetDate: Date? = nil,
             isPaused: Bool = false,
             isQuotaReached: Bool = false
         )
@@ -159,7 +158,6 @@ final class AIEstimateJobs {
                     with: .failed(
                         title: error.title,
                         message: error.message,
-                        resetDate: error.quotaResetDate,
                         isQuotaReached: error.isQuotaReached
                     ),
                     in: context
@@ -176,7 +174,7 @@ final class AIEstimateJobs {
 
     func rowStatus(for draftID: UUID, hasEstimate: Bool) -> String? {
         if isRunning(draftID) { return hasEstimate ? nil : String(localized: "Estimating…") }
-        guard case .failed(_, _, _, let isPaused, _) = outcomes[draftID] else { return nil }
+        guard case .failed(_, _, let isPaused, _) = outcomes[draftID] else { return nil }
         return isPaused ? String(localized: "Estimate Paused") : String(localized: "Estimate Failed")
     }
 

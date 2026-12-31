@@ -217,6 +217,11 @@ struct EstimatorEvalView: View {
         return quota.resetDate?.formatted(date: .abbreviated, time: .shortened) ?? "Not given"
     }
 
+    private var refusalResetText: String {
+        guard let refusal = NutritionEstimator.shared.lastQuotaRefusal else { return "No refusal yet" }
+        return refusal.resetDate?.formatted(date: .abbreviated, time: .shortened) ?? "Not given"
+    }
+
     private func loadNewModelQuota() async {
         let model = PrivateCloudComputeLanguageModel()
         // Whether a new model's first read is already current is undocumented, so give it a second.
@@ -276,6 +281,8 @@ struct EstimatorEvalView: View {
                 evalValueRow("New Model Quota", statusText(newModelQuota))
 
                 evalValueRow("New Model Resets", resetText(newModelQuota))
+
+                evalValueRow("Last Refusal Resets", refusalResetText)
 
                 evalValueRow("PCC Requests Today", "\(runner.cloudRequestsToday)")
 

@@ -2,81 +2,39 @@
 //  AIStatusRow.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/26/26.
+//  Created by Shrey Gangwar on 2026-10-26.
 //
 
 import FoundationModels
 import SwiftUI
 
+// Leaves out quotaUsage on purpose: iOS 27.3.1 reports the limit as reached while requests still work.
 struct AIStatusRow: View {
     var model: EstimatorModel = .cloud
     var estimator: NutritionEstimator = .shared
 
-    private enum Status {
-        case unavailable(String)
-        case approaching
-        case reached(Date?, PrivateCloudComputeLanguageModel.QuotaUsage.LimitIncreaseSuggestion?)
+    private var unavailableReason: String? {
+        guard case .unavailable(let reason) = estimator.availability(for: model) else { return nil }
+        return reason
     }
 
-    private var status: Status? {
-        if case .unavailable(let reason) = estimator.availability(for: model) {
-            return .unavailable(reason)
-        }
-        guard model == .cloud else { return nil }
-        let quota = estimator.quotaUsage
-        switch quota.status {
-        case .limitReached:
-            return .reached(quota.resetDate, quota.limitIncreaseSuggestion)
-        case .belowLimit(let info):
-            return info.isApproachingLimit ? .approaching : nil
-        @unknown default:
-            return nil
-        }
-    }
-
-    var hasStatus: Bool { status != nil }
+    var hasStatus: Bool { unavailableReason != nil }
 
     var body: some View {
-        switch status {
-        case .unavailable(let reason):
+        if let unavailableReason {
             BaseRowLayout(
                 icon: .customSymbol("exclamationmark.circle", tint: .secondary),
-                title: reason
+                title: unavailableReason
             ) {
                 Spacer()
             }
-        case .approaching:
-            BaseRowLayout(
-                icon: .customSymbol("exclamationmark.circle", tint: .orange),
-                title: String(localized: "Nearing Daily AI Limit")
-            ) {
-                Spacer()
-            }
-        case .reached(let resetDate, let suggestion):
-            TimelineView(.everyMinute) { _ in
-                BaseRowLayout(
-                    icon: .customSymbol("exclamationmark.circle", tint: .orange),
-                    title: String(localized: "Daily AI Limit Reached"),
-                    subtitle: resetDate.flatMap { $0 > .now ? Self.resetText($0) : nil }
-                ) {
-                    Spacer()
-                    optionsButton(suggestion)
-                }
-            }
-        case nil:
-            EmptyView()
         }
     }
+}
 
-    static func resetText(_ date: Date) -> String {
-        String(localized: "Resets \(date.formatted(.relative(presentation: .named)))")
-    }
-
-    @ViewBuilder
-    private func optionsButton(
-        _ suggestion: PrivateCloudComputeLanguageModel.QuotaUsage.LimitIncreaseSuggestion?
-    ) -> some View {
-        if let suggestion {
+struct AILimitOptionsButton: View {
+    var body: some View {
+        if let suggestion = NutritionEstimator.shared.lastQuotaRefusal?.limitIncreaseSuggestion {
             Button {
                 suggestion.show()
             } label: {

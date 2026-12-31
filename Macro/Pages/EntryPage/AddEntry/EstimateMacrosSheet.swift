@@ -2,10 +2,9 @@
 //  EstimateMacrosSheet.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 11/10/26.
+//  Created by Shrey Gangwar on 2026-11-10.
 //
 
-import FoundationModels
 import SwiftUI
 
 struct EstimateMacrosSheet: View {
@@ -36,11 +35,7 @@ struct EstimateMacrosSheet: View {
     private var isEstimating: Bool { estimator.isEstimating }
 
     private var canEstimate: Bool {
-        guard NutritionEstimator.shared.availability(for: .cloud).isAvailable else { return false }
-        switch NutritionEstimator.shared.quotaUsage.status {
-        case .limitReached: return false
-        default: return true
-        }
+        NutritionEstimator.shared.availability(for: .cloud).isAvailable
     }
 
     var body: some View {
@@ -101,6 +96,7 @@ struct EstimateMacrosSheet: View {
                                     subtitle: error.message
                                 ) {
                                     Spacer()
+                                    if error.isQuotaReached { AILimitOptionsButton() }
                                 }
                                 .transition(.opacity)
                             }

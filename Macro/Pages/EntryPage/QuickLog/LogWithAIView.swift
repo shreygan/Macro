@@ -57,28 +57,20 @@ struct LogWithAIView: View {
     private struct Failure: Equatable {
         var title: String
         var message: String?
-        var resetDate: Date?
         var isQuotaReached = false
-
-        var displayMessage: String? {
-            guard let resetDate else { return message }
-            guard resetDate > .now else { return nil }
-            return AIStatusRow.resetText(resetDate)
-        }
     }
 
     private struct FailureRow: View {
         var failure: Failure
 
         var body: some View {
-            TimelineView(.everyMinute) { _ in
-                BaseRowLayout(
-                    icon: .customSymbol("exclamationmark.circle", tint: .orange),
-                    title: failure.title,
-                    subtitle: failure.displayMessage
-                ) {
-                    Spacer()
-                }
+            BaseRowLayout(
+                icon: .customSymbol("exclamationmark.circle", tint: .orange),
+                title: failure.title,
+                subtitle: failure.message
+            ) {
+                Spacer()
+                if failure.isQuotaReached { AILimitOptionsButton() }
             }
         }
     }
@@ -488,13 +480,12 @@ struct LogWithAIView: View {
             }
             previous = nil
             if opensQuickLog { openResult(with: estimate) }
-        case .failed(let title, let message, let resetDate, _, let isQuotaReached):
+        case .failed(let title, let message, _, let isQuotaReached):
             restorePrevious()
             withAnimation(.snappy) {
                 failure = Failure(
                     title: title,
                     message: message,
-                    resetDate: resetDate,
                     isQuotaReached: isQuotaReached
                 )
             }
@@ -590,7 +581,7 @@ struct LogWithAIView: View {
     private var statusCard: some View {
         if isEstimating {
             estimatingCard
-        } else if let failure, !(failure.isQuotaReached && AIStatusRow().hasStatus) {
+        } else if let failure {
             Card {
                 FailureRow(failure: failure)
             }
