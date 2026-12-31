@@ -15,6 +15,7 @@ struct LoggedPhoto: Identifiable {
     let originalData: Data
     let pickerItem: PhotosPickerItem?
     let coordinate: CLLocationCoordinate2D?
+    let horizontalAccuracy: CLLocationAccuracy?
     let capturedAt: Date?
 
     var scale: CGFloat = 1.0
@@ -35,6 +36,7 @@ struct LoggedPhoto: Identifiable {
         self.sourcePhoto = sourcePhoto
         let metadata = PhotoMetadata(data: originalData)
         self.coordinate = metadata.coordinate
+        self.horizontalAccuracy = metadata.horizontalAccuracy
         self.capturedAt = metadata.capturedAt
         self.scale = scale
         self.offset = offset
@@ -60,6 +62,7 @@ struct PhotoPickerCard: View {
     var onPickerItemsChange: (([PhotosPickerItem]) -> Void)? = nil
     var onCameraCaptureChange: ((CameraCapture?) -> Void)? = nil
     var onCoverChange: ((Bool) -> Void)? = nil
+    var onCoverDismiss: (() -> Void)? = nil
 
     @State private var showCamera = false
     @State private var showPhotoLibrary = false
@@ -201,6 +204,7 @@ struct PhotoPickerCard: View {
                             }
                         }
                         .clipped()
+                        .contentShape(.rect)
                 }
                 .padding()
                 .transition(
@@ -225,6 +229,7 @@ struct PhotoPickerCard: View {
         )
         .onAppear {
             showAddSlide = isEditing
+            syncPickerSelection()
         }
         .onChange(of: isEditing) { oldVal, newVal in
             if !newVal && currentTabIndex == images.count {
@@ -320,13 +325,13 @@ struct PhotoPickerCard: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showCamera) {
+        .fullScreenCover(isPresented: $showCamera, onDismiss: { onCoverDismiss?() }) {
             CameraImagePicker { image, metadata in
                 addCameraPhoto(CameraCapture(image: image, metadata: metadata))
             }
             .ignoresSafeArea()
         }
-        .fullScreenCover(isPresented: $showViewer) {
+        .fullScreenCover(isPresented: $showViewer, onDismiss: { onCoverDismiss?() }) {
             LoggedPhotoViewer(
                 photos: images,
                 selection: viewerSelection,
@@ -552,8 +557,15 @@ private struct PageControl: UIViewRepresentable {
 
     func updateUIView(_ control: UIPageControl, context: Context) {
         context.coordinator.parent = self
-        control.numberOfPages = numberOfPages
-        control.currentPage = currentPage ?? 0
+        guard control.numberOfPages != numberOfPages, control.window != nil else {
+            control.numberOfPages = numberOfPages
+            control.currentPage = currentPage ?? 0
+            return
+        }
+        UIView.transition(with: control, duration: 0.25, options: .transitionCrossDissolve) {
+            control.numberOfPages = numberOfPages
+            control.currentPage = currentPage ?? 0
+        }
     }
 
     func sizeThatFits(
@@ -561,8 +573,7 @@ private struct PageControl: UIViewRepresentable {
         uiView: UIPageControl,
         context: Context
     ) -> CGSize? {
-        uiView.numberOfPages = numberOfPages
-        return uiView.intrinsicContentSize
+        uiView.size(forNumberOfPages: numberOfPages)
     }
 
     func makeCoordinator() -> Coordinator {

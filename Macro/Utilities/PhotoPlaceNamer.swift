@@ -8,43 +8,77 @@
 import CoreLocation
 
 enum PhotoPlaceNamer {
-    private static var named: [MapPin: EntryLocation] = [:]
+    enum Accuracy {
+        case unchecked
+        case photo(CLLocationAccuracy?)
+
+        var fixAccuracy: CLLocationAccuracy {
+            switch self {
+            case .unchecked: 0
+            case .photo(let accuracy): accuracy ?? -1
+            }
+        }
+    }
+
+    private struct Key: Hashable {
+        let pin: MapPin
+        let allowsMealPlace: Bool
+
+        init(_ coordinate: CLLocationCoordinate2D, accuracy: Accuracy) {
+            pin = MapPin(coordinate)
+            allowsMealPlace = PlaceNamer.allowsMealPlace(accuracy: accuracy.fixAccuracy)
+        }
+    }
+
+    private static var named: [Key: EntryLocation] = [:]
+    private static var inFlight: [Key: Task<EntryLocation, Never>] = [:]
 
     static func knownLocation(
         at coordinate: CLLocationCoordinate2D,
+        accuracy: Accuracy = .unchecked,
         savedLocations: [SavedLocation]
     ) -> EntryLocation? {
         let point = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         if let saved = SavedLocation.nearest(to: point, in: savedLocations) {
             return saved.entryLocation
         }
-        return named[MapPin(coordinate)]
+        return named[Key(coordinate, accuracy: accuracy)]
     }
 
     static func location(
         at coordinate: CLLocationCoordinate2D,
+        accuracy: Accuracy = .unchecked,
         savedLocations: [SavedLocation]
     ) async -> EntryLocation {
-        if let known = knownLocation(at: coordinate, savedLocations: savedLocations) {
+        if let known = knownLocation(at: coordinate, accuracy: accuracy, savedLocations: savedLocations) {
             return known
         }
-        let pin = MapPin(coordinate)
-        if let pending = inFlight[pin] {
+        let key = Key(coordinate, accuracy: accuracy)
+        if let pending = inFlight[key] {
             return await pending.value
         }
-        let task = Task { await geocode(coordinate) }
-        inFlight[pin] = task
+        let task = Task { await geocode(coordinate, accuracy: accuracy) }
+        inFlight[key] = task
         let location = await task.value
-        inFlight[pin] = nil
+        inFlight[key] = nil
         return location
     }
 
-    private static var inFlight: [MapPin: Task<EntryLocation, Never>] = [:]
-
-    private static func geocode(_ coordinate: CLLocationCoordinate2D) async -> EntryLocation {
-        if let result = await PlaceNamer.name(for: coordinate) {
-            let location = result.nearbyPlace ?? result.location
-            named[MapPin(coordinate)] = location
+    private static func geocode(
+        _ coordinate: CLLocationCoordinate2D,
+        accuracy: Accuracy
+    ) async -> EntryLocation {
+        let fix = CLLocation(
+            coordinate: coordinate,
+            altitude: 0,
+            horizontalAccuracy: accuracy.fixAccuracy,
+            verticalAccuracy: -1,
+            timestamp: .now
+        )
+        async let mealPlace = PlaceNamer.mealPlace(at: fix)
+        let address = await PlaceNamer.name(for: coordinate, includeNearby: false)
+        if let location = await mealPlace ?? address?.location {
+            named[Key(coordinate, accuracy: accuracy)] = location
             return location
         }
         return EntryLocation(
@@ -53,5 +87,11 @@ enum PhotoPlaceNamer {
             longitude: coordinate.longitude,
             needsName: true
         )
+    }
+}
+
+extension EntryLocation {
+    var isNamedPlace: Bool {
+        savedLocationID != nil || mapItemID != nil
     }
 }

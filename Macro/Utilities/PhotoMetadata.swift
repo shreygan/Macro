@@ -10,6 +10,7 @@ import ImageIO
 
 nonisolated struct PhotoMetadata: Sendable {
     var coordinate: CLLocationCoordinate2D?
+    var horizontalAccuracy: CLLocationAccuracy?
     var capturedAt: Date?
 
     init(data: Data) {
@@ -20,6 +21,9 @@ nonisolated struct PhotoMetadata: Sendable {
 
         if let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] {
             coordinate = Self.coordinate(from: gps)
+            if coordinate != nil {
+                horizontalAccuracy = gps[kCGImagePropertyGPSHPositioningError] as? Double
+            }
         }
         if let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
             capturedAt = Self.date(from: exif)
