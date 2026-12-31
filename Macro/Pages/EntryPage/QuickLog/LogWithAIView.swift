@@ -2,9 +2,10 @@
 //  LogWithAIView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/27/26.
+//  Created by Shrey Gangwar on 2026-10-27.
 //
 
+import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -21,6 +22,8 @@ struct LogWithAIView: View {
     @State private var description: String
     @State private var photos: [LoggedPhoto]
     @State private var isLoadingPhotos = false
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var pendingCameraCapture: CameraCapture?
     @State private var isPhotoCoverShown = false
     @State private var photoLocation: EntryLocation?
     @State private var pendingLocationLookup: UUID?
@@ -228,11 +231,13 @@ struct LogWithAIView: View {
         guard !isDraftGone else { return }
         beginEstimate()
 
-        guard hasContent else {
+        guard hasContent || isLoadingPhotos else {
             DraftStore.delete(id: draftID, in: modelContext)
             return
         }
-        guard saveDraft(), !isResumedDraft else { return }
+        guard saveDraft() else { return }
+        finishLoadingDraftPhotos()
+        guard !isResumedDraft else { return }
         toastCenter?.show(
             .draftSaved(
                 id: draftID,
@@ -244,11 +249,23 @@ struct LogWithAIView: View {
         )
     }
 
+    private func finishLoadingDraftPhotos() {
+        guard isLoadingPhotos else { return }
+        DraftStore.finishLoadingPhotos(
+            ofDraft: draftID,
+            items: pickerItems,
+            cameraCapture: pendingCameraCapture,
+            keeping: photos,
+            in: modelContext,
+            toastCenter: toastCenter
+        )
+    }
+
     private func autoSaveDraft() {
         guard !didFinish else { return }
         if hasContent {
             saveDraft()
-        } else {
+        } else if !isLoadingPhotos {
             DraftStore.delete(id: draftID, in: modelContext)
         }
     }
@@ -663,6 +680,8 @@ struct LogWithAIView: View {
                         images: $photos,
                         isLoading: $isLoadingPhotos,
                         isEditing: !isEstimating,
+                        onPickerItemsChange: { pickerItems = $0 },
+                        onCameraCaptureChange: { pendingCameraCapture = $0 },
                         onCoverChange: { isShown in
                             if isShown { isPhotoCoverShown = true }
                         },

@@ -1013,29 +1013,14 @@ struct QuickLogView: View {
 
     private func finishLoadingDraftPhotos() {
         guard isLoadingPhotos else { return }
-
-        let id = draftID
-        let items = pickerItems
-        let loadedPhotos = selectedPhotos
-        let cameraCapture = pendingCameraCapture
-        let context = modelContext
-        let toastCenter = toastCenter
-
-        Task {
-            guard
-                let photos = await PhotoPickerCard.loadPhotos(
-                    for: items,
-                    keeping: loadedPhotos,
-                    adding: cameraCapture
-                )
-            else { return }
-
-            do {
-                try DraftStore.replacePhotos(ofDraft: id, with: photos, in: context)
-            } catch {
-                toastCenter?.show(.failure(String(localized: "Couldn't Save Draft Photos")))
-            }
-        }
+        DraftStore.finishLoadingPhotos(
+            ofDraft: draftID,
+            items: pickerItems,
+            cameraCapture: pendingCameraCapture,
+            keeping: selectedPhotos,
+            in: modelContext,
+            toastCenter: toastCenter
+        )
     }
 
     private var hasDraftChanges: Bool {

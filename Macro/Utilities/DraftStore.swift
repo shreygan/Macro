@@ -2,11 +2,12 @@
 //  DraftStore.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/28/26.
+//  Created by Shrey Gangwar on 2026-09-28.
 //
 
-import Foundation
+import PhotosUI
 import SwiftData
+import SwiftUI
 
 @MainActor
 enum DraftStore {
@@ -85,6 +86,31 @@ enum DraftStore {
         } catch {
             context.rollback()
             throw error
+        }
+    }
+
+    static func finishLoadingPhotos(
+        ofDraft id: UUID,
+        items: [PhotosPickerItem],
+        cameraCapture: CameraCapture?,
+        keeping loadedPhotos: [LoggedPhoto],
+        in context: ModelContext,
+        toastCenter: ToastCenter?
+    ) {
+        Task {
+            guard
+                let photos = await PhotoPickerCard.loadPhotos(
+                    for: items,
+                    keeping: loadedPhotos,
+                    adding: cameraCapture
+                )
+            else { return }
+
+            do {
+                try replacePhotos(ofDraft: id, with: photos, in: context)
+            } catch {
+                toastCenter?.show(.failure(String(localized: "Couldn't Save Draft Photos")))
+            }
         }
     }
 
