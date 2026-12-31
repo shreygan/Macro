@@ -71,3 +71,8 @@ Plans/
 
 # Python
 __pycache__/
+
+# Local eval photos
+Macro/Debug/Evals.bundle/meals/*
+Macro/Debug/Evals.bundle/labels/*
+!Macro/Debug/Evals.bundle/*/_template/

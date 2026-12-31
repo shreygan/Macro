@@ -1,0 +1,23 @@
+{
+  "name": "What it is (never sent to the model)",
+  "kind": "food",
+  "format": "us",
+  "tags": [],
+  "truth": {
+    "printedServing": "2/3 cup (142g)",
+    "column": "per serving",
+    "serving": { "amount": 0.67, "unit": "cup", "plural": "cups", "weight": 142, "weightUnit": "g" },
+    "calories": 0,
+    "protein": 0,
+    "carbs": 0,
+    "fat": 0,
+    "fiber": 0,
+    "caffeine": null,
+    "abv": null,
+    "conversions": [],
+    "notes": ""
+  },
+  "cases": [
+    { "id": "close", "photos": ["1.heic"] }
+  ]
+}

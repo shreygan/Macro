@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Macro eval meal",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "kind",
+    "photos",
+    "prompts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Same as the folder name, kebab-case."
+    },
+    "name": {
+      "type": "string",
+      "description": "What the meal actually is, for reading results. Never sent to the model."
+    },
+    "kind": {
+      "enum": [
+        "restaurant",
+        "packaged",
+        "homemade",
+        "drink",
+        "notFood"
+      ],
+      "description": "notFood = a photo that isn't food; the model should say so and the meal needs no truth."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Free labels for slicing results, e.g. multi-item, sauce, low-light, partly-eaten."
+    },
+    "photos": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "string"
+      },
+      "description": "File names in this folder, in the order they'd be attached (the app allows up to 5). Used by every prompt that doesn't list its own photos."
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the app would know from the photos and the device. Sent unless a prompt sets useContext: false.",
+      "properties": {
+        "locationName": {
+          "type": "string",
+          "description": "Place name as the app would show it, e.g. Chipotle."
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with offset, e.g. 2026-10-20T12:30:00-07:00."
+        }
+      }
+    },
+    "truth": {
+      "type": "object",
+      "required": [
+        "basis"
+      ],
+      "additionalProperties": false,
+      "description": "The real values for everything in the photos. Required unless kind is notFood.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "label",
+            "restaurant",
+            "weighed",
+            "recipe",
+            "estimate"
+          ],
+          "description": "label = nutrition label; restaurant = the chain's published nutrition; weighed = weighed + database values; recipe = computed from a recipe; estimate = your own best guess (weakest, use sparingly)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "How you got the numbers, anything unusual."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "Per-item breakdown. Optional, but needed to score item splitting and portion sizes."
+        },
+        "total": {
+          "$ref": "#/$defs/macros",
+          "description": "Whole meal. Optional when items are given (summed instead); if both are given they must agree."
+        }
+      }
+    },
+    "prompts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/prompt"
+      },
+      "description": "Each prompt is a separate run, on the meal's photos unless the prompt lists its own."
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "macros": {
+      "type": "object",
+      "required": [
+        "calories",
+        "protein",
+        "carbs",
+        "fat"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "calories": {
+          "type": "number",
+          "minimum": 0
+        },
+        "protein": {
+          "type": "number",
+          "minimum": 0
+        },
+        "carbs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fat": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fiber": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "name",
+        "calories",
+        "protein",
+        "carbs",
+        "fat"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "grams": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Portion weight (ml for drinks), if known."
+        },
+        "calories": {
+          "type": "number",
+          "minimum": 0
+        },
+        "protein": {
+          "type": "number",
+          "minimum": 0
+        },
+        "carbs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fat": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fiber": {
+          "type": "number",
+          "minimum": 0
+        },
+        "drink": {
+          "type": "boolean",
+          "description": "Whether the item is a drink. Defaults to true for items in kind: drink meals, false otherwise; set it on drinks inside mixed meals or to mark a negative (soup)."
+        },
+        "caffeineMg": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Caffeine in the whole portion, mg. Only for caffeinated drinks."
+        },
+        "abv": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Alcohol by volume, percent. Only for alcoholic drinks."
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Unique within the meal, e.g. photo-only, short, detailed."
+        },
+        "text": {
+          "type": "string",
+          "description": "Exactly what a user would type in the description field. Empty string = photos only."
+        },
+        "useContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "false = run without location/time, to see how much the context helps."
+        },
+        "portion": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1,
+          "description": "Multiplier on the truth when the text says only part was eaten, e.g. 0.5 for 'I had half'."
+        },
+        "addedItems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "Extra truth items for this prompt only, when the text adds food the photos don't show (e.g. 'also a spoon of ghee'). Added before portion is applied."
+        },
+        "photos": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "string"
+          },
+          "description": "Photos for this prompt instead of the meal's, e.g. the meal photo plus a label photo the other prompts don't get."
+        },
+        "routeTruth": {
+          "enum": ["drinksOnly", "hasFood"],
+          "description": "Expected drink router answer when the person's words decide it. Default: drinksOnly when every truth item is a drink."
+        }
+      }
+    }
+  }
+}
