@@ -98,11 +98,13 @@ struct LoggedEntryDetailView: View {
     @State private var isLoadingPhotos = false
 
     @State private var draftIngredients: [LogRecipeIngredient]
+    // The portion draftIngredients were loaded at, as saving changes the entry's but not the rows.
+    @State private var ingredientsServingSize: Double
     @State private var showIngredientSelectionSheet = false
     @State private var editingIngredient: LogRecipeIngredient?
     @State private var focusManager = SwipeFocusManager()
 
-    private let baseServingSize: Double
+    private let entryServingSize: Double
     private let baseServingWeight: Double?
     private let baseServingWeightUnit: String
     private let baseUnit: String
@@ -202,6 +204,7 @@ struct LoggedEntryDetailView: View {
         _draftIngredients = State(
             initialValue: LogRecipeIngredient.makeDrafts(for: entry)
         )
+        _ingredientsServingSize = State(initialValue: Self.servingSize(of: entry, food: food))
 
         // Without the original item, the logged portion itself is the base
         // (the fallback macros below are the logged values too)
@@ -209,9 +212,7 @@ struct LoggedEntryDetailView: View {
         let isLibrarylessDrink =
             originalFood == nil && entry.entryType == .drink && entry.loggedUnit == VolumeUnit.milliliters.rawValue
             && entry.loggedQuantity > 0
-        self.baseServingSize =
-            originalFood?.servingSize
-            ?? (entry.loggedQuantity > 0 ? entry.loggedQuantity : 1.0)
+        self.entryServingSize = Self.servingSize(of: entry, food: food)
         self.baseServingWeight = isLibrarylessDrink ? entry.loggedQuantity : originalFood?.servingWeight
         self.baseServingWeightUnit =
             isLibrarylessDrink ? VolumeUnit.milliliters.rawValue : originalFood?.servingWeightUnit ?? "g"
@@ -238,7 +239,20 @@ struct LoggedEntryDetailView: View {
         _fiberDynamic = State(initialValue: fibStr)
     }
 
+    private static func servingSize(of entry: LoggedEntry, food: FoodItem?) -> Double {
+        food?.servingSize ?? (entry.loggedQuantity > 0 ? entry.loggedQuantity : 1)
+    }
+
+    private func loadIngredients() {
+        draftIngredients = LogRecipeIngredient.makeDrafts(for: entry)
+        ingredientsServingSize = Self.servingSize(of: entry, food: entry.originalFoodItem)
+    }
+
     private var isRecipe: Bool { entry.entryType == .recipe }
+
+    private var baseServingSize: Double {
+        isRecipe ? ingredientsServingSize : entryServingSize
+    }
 
     private var isAIMeal: Bool {
         entry.originalFoodItem == nil
@@ -621,7 +635,7 @@ struct LoggedEntryDetailView: View {
             content
                 .onChange(of: linkKey) {
                     guard !isEditing else { return }
-                    draftIngredients = LogRecipeIngredient.makeDrafts(for: entry)
+                    loadIngredients()
                 }
         } else {
             Color.background
@@ -1459,6 +1473,7 @@ struct LoggedEntryDetailView: View {
             // Child entries store the amounts actually eaten, so scale the
             // per-recipe drafts by the current portion
             let multiplier = activeMultiplier
+            let estimateScale = entry.originalFoodItem == nil ? multiplier / entry.portionCount : 1
             entry.childEntries = draftIngredients.enumerated().map {
                 index, draft in
                 let child = LoggedEntry(
@@ -1484,7 +1499,7 @@ struct LoggedEntryDetailView: View {
                     displayOrder: index
                 )
                 child.isAIEstimated = draft.ingredientItem == nil && !draft.isUserProvided
-                child.aiOriginal = draft.aiOriginal
+                child.aiOriginal = draft.aiOriginal?.scaled(by: estimateScale)
                 if let drink = draft.drinkAmounts(multiplier: multiplier) {
                     child.drinkAmounts = drink
                 }
@@ -1610,7 +1625,7 @@ struct LoggedEntryDetailView: View {
         selectedPhotos = EntryHelper.loggedPhotos(from: entry.photos)
         isLoadingPhotos = false
 
-        draftIngredients = LogRecipeIngredient.makeDrafts(for: entry)
+        loadIngredients()
     }
 }
 

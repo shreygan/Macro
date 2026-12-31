@@ -2,7 +2,7 @@
 //  EntryDraftState.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/28/26.
+//  Created by Shrey Gangwar on 2026-09-28.
 //
 
 import Foundation
@@ -55,9 +55,22 @@ struct AIOriginal: Codable, Equatable, Sendable {
     var isFromEarlierLog: Bool? = nil
     var earlierLogID: UUID? = nil
     var isFromLibrary: Bool? = nil
+
+    func scaled(by factor: Double) -> AIOriginal {
+        var original = self
+        original.estimate = estimate.scaled(by: factor)
+        return original
+    }
 }
 
 extension DraftIngredientSnapshot {
+    func scaled(by factor: Double) -> DraftIngredientSnapshot {
+        guard !EntryHelper.isUnscaled(factor), let amount = Double(quantity) else { return self }
+        var snapshot = self
+        snapshot.quantity = EntryHelper.format(amount * factor)
+        return snapshot
+    }
+
     init(_ ingredient: LogRecipeIngredient) {
         self.foodItemID = ingredient.ingredientItem?.id
         self.name = ingredient.name

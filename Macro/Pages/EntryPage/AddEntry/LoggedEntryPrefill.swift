@@ -25,6 +25,10 @@ extension LoggedEntry {
         ["g", "ml"].contains(loggedUnit)
     }
 
+    var portionCount: Double {
+        isLoggedByWeight || loggedQuantity <= 0 ? 1 : loggedQuantity
+    }
+
     private var prefillServing: (size: String, unit: String, weight: String, weightUnit: String) {
         if isLoggedByWeight {
             return ("1", "serving", EntryHelper.format(loggedQuantity), loggedUnit)
@@ -105,7 +109,7 @@ extension LoggedEntry {
 
     var addRecipePrefill: AddRecipePrefill {
         let serving = prefillServing
-        let portion = isLoggedByWeight || loggedQuantity <= 0 ? 1 : loggedQuantity
+        let portion = portionCount
         let state = AddRecipeDraftState(
             name: name,
             source: source?.source ?? "",

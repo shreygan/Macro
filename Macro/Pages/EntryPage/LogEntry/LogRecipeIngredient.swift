@@ -2,7 +2,7 @@
 //  LogRecipeIngredient.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/23/26.
+//  Created by Shrey Gangwar on 2026-05-23.
 //
 
 import SwiftUI
@@ -235,13 +235,17 @@ struct LogRecipeIngredient: Identifiable, Equatable, IngredientPortion {
 
     static func makeDrafts(for entry: LoggedEntry) -> [LogRecipeIngredient] {
         let multiplier = EntryHelper.loggedRecipeMultiplier(for: entry)
+        // AI versions are saved per portion, but without a recipe the rows hold the full amount.
+        let estimateScale = entry.originalFoodItem == nil ? entry.portionCount : 1
         return (entry.childEntries ?? [])
             .sorted { $0.displayOrder < $1.displayOrder }
             .map {
-                LogRecipeIngredient(
+                var ingredient = LogRecipeIngredient(
                     loggedEntry: $0,
                     recipeMultiplier: multiplier
                 )
+                ingredient.replacedEstimate = ingredient.replacedEstimate?.scaled(by: estimateScale)
+                return ingredient
             }
     }
 
