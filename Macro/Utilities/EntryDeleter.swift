@@ -2,7 +2,7 @@
 //  EntryDeleter.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/8/26.
+//  Created by Shrey Gangwar on 2026-10-08.
 //
 
 import Foundation
@@ -15,6 +15,7 @@ struct DeletedFoodRecord {
     let deletedLogs: [MacroBackup.LogRecord]
     let unlinkedLogIDs: [UUID]
     let hiddenLogIDs: [UUID]
+    let markedAILogIDs: [UUID]
     let unlinkedIngredientIDs: [UUID]
 }
 
@@ -106,6 +107,7 @@ enum EntryDeleter {
         var deletedLogs: [MacroBackup.LogRecord] = []
         var unlinkedLogIDs: [UUID] = []
         var hiddenLogIDs: [UUID] = []
+        var markedAILogIDs: [UUID] = []
         for entry in FoodItemStore.loggedEntries(for: food, in: context) {
             if deletingLogs && entry.parentEntry == nil {
                 deletedLogs.append(MacroBackup.logRecord(entry))
@@ -116,6 +118,9 @@ enum EntryDeleter {
                 if hidingKeptLogsFromRecents && entry.parentEntry == nil && !entry.isHiddenFromRecents {
                     hiddenLogIDs.append(entry.id)
                     entry.isHiddenFromRecents = true
+                }
+                if food.isAIEstimated {
+                    markedAILogIDs += markAIEstimated(entry)
                 }
             }
         }
@@ -141,12 +146,23 @@ enum EntryDeleter {
                 deletedLogs: deletedLogs,
                 unlinkedLogIDs: unlinkedLogIDs,
                 hiddenLogIDs: hiddenLogIDs,
+                markedAILogIDs: markedAILogIDs,
                 unlinkedIngredientIDs: ingredients.map(\.id)
             )
         } catch {
             context.rollback()
             throw error
         }
+    }
+
+    private static func markAIEstimated(_ entry: LoggedEntry) -> [UUID] {
+        let items = entry.childEntries ?? []
+        guard !entry.isAIEstimated, !entry.isManualOverride || !items.isEmpty else { return [] }
+        let marked = [entry] + items.filter { $0.originalFoodItem == nil && !$0.isAIEstimated }
+        for log in marked {
+            log.isAIEstimated = true
+        }
+        return marked.map(\.id)
     }
 
     @MainActor
@@ -180,6 +196,14 @@ enum EntryDeleter {
             if hiddenLogIDs.contains(entry.id) {
                 entry.isHiddenFromRecents = false
             }
+        }
+
+        let markedLogIDs = record.markedAILogIDs
+        let markedLogs = FetchDescriptor<LoggedEntry>(
+            predicate: #Predicate { markedLogIDs.contains($0.id) }
+        )
+        for entry in (try? context.fetch(markedLogs)) ?? [] {
+            entry.isAIEstimated = false
         }
 
         let ingredientIDs = record.unlinkedIngredientIDs

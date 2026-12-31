@@ -2,7 +2,7 @@
 //  LibrarySuggestions.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/28/26.
+//  Created by Shrey Gangwar on 2026-10-28.
 //
 
 import SwiftData
@@ -138,6 +138,7 @@ enum LibrarySuggester {
         var seen = Set<String>()
         return ((try? context.fetch(descriptor)) ?? []).filter { log in
             log.countsAsAIEstimated == aiEstimated
+                && (aiEstimated || !log.mayHideAIEstimate)
                 && (log.childEntries ?? []).isEmpty
                 && log.loggedQuantity > 0
                 && !log.loggedUnit.isEmpty
@@ -148,6 +149,14 @@ enum LibrarySuggester {
 }
 
 extension LoggedEntry {
+    // Recipes don't record which items AI guessed, so a later log of one saves those items unmarked.
+    var mayHideAIEstimate: Bool {
+        guard let parentEntry, !parentEntry.isAIEstimated, let recipe = parentEntry.originalFoodItem else {
+            return false
+        }
+        return isAIEstimated || recipe.isAIEstimated
+    }
+
     var timelineEntry: LoggedEntry {
         parentEntry ?? self
     }

@@ -636,6 +636,7 @@ struct LoggedEntryDetailView: View {
                 .onChange(of: linkKey) {
                     guard !isEditing else { return }
                     loadIngredients()
+                    isAIEstimated = entry.isAIEstimated
                 }
         } else {
             Color.background
