@@ -2,7 +2,7 @@
 //  FoodMerger.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/15/26.
+//  Created by Shrey Gangwar on 2026-10-15.
 //
 
 import Foundation
@@ -367,16 +367,7 @@ enum FoodMerger {
                 if draft.kind == .logFood,
                     var state = draft.decodeState(LogEntryDraftState.self)
                 {
-                    if let quantity = Double(state.portionQuantity),
-                        let portion = plan.convertedPortion(
-                            quantity: quantity,
-                            unit: state.portionUnitSelection,
-                            of: food
-                        )
-                    {
-                        state.portionQuantity = EntryHelper.format(portion.quantity)
-                        state.portionUnitSelection = portion.unit
-                    }
+                    convertPortion(&state.portionQuantity, unit: &state.portionUnitSelection, of: food, plan: plan)
                     state.name = plan.trimmedName
                     if let data = try? JSONEncoder().encode(state) {
                         draft.payload = data
@@ -388,20 +379,12 @@ enum FoodMerger {
         }
 
         let foodsByID = Dictionary(uniqueKeysWithValues: plan.foods.map { ($0.id, $0) })
-        let recipeDrafts = (try? context.fetch(FetchDescriptor<EntryDraft>())) ?? []
-        for draft in recipeDrafts where draft.kind == .logRecipe || draft.kind == .addRecipe {
+        let allDrafts = (try? context.fetch(FetchDescriptor<EntryDraft>())) ?? []
+        for draft in allDrafts {
             let original = state(of: draft)
-            let changed: Bool
-            if draft.kind == .logRecipe, var state = draft.decodeState(LogRecipeDraftState.self) {
-                changed = convertSnapshots(&state.ingredients, foodsByID: foodsByID, plan: plan)
-                if changed, let data = try? JSONEncoder().encode(state) { draft.payload = data }
-            } else if var state = draft.decodeState(AddRecipeDraftState.self) {
-                changed = convertSnapshots(&state.ingredients, foodsByID: foodsByID, plan: plan)
-                if changed, let data = try? JSONEncoder().encode(state) { draft.payload = data }
-            } else {
-                changed = false
-            }
-            if changed && !draftStates.contains(where: { $0.id == draft.id }) {
+            guard let payload = convertedPayload(of: draft, foodsByID: foodsByID, plan: plan) else { continue }
+            draft.payload = payload
+            if !draftStates.contains(where: { $0.id == draft.id }) {
                 draftStates.append(original)
             }
         }
@@ -634,6 +617,105 @@ enum FoodMerger {
         return nil
     }
 
+    private static func convertedPayload(
+        of draft: EntryDraft,
+        foodsByID: [UUID: FoodItem],
+        plan: FoodMergePlan
+    ) -> Data? {
+        switch draft.kind {
+        case .logRecipe:
+            guard var state = draft.decodeState(LogRecipeDraftState.self),
+                convertSnapshots(&state.ingredients, foodsByID: foodsByID, plan: plan)
+            else { return nil }
+            return try? JSONEncoder().encode(state)
+        case .addRecipe:
+            guard var state = draft.decodeState(AddRecipeDraftState.self),
+                convertSnapshots(&state.ingredients, foodsByID: foodsByID, plan: plan)
+            else { return nil }
+            return try? JSONEncoder().encode(state)
+        case .quickLog:
+            guard var state = draft.decodeState(LogEntryDraftState.self),
+                convertItems(of: &state, foodsByID: foodsByID, plan: plan)
+            else { return nil }
+            return try? JSONEncoder().encode(state)
+        case .aiEstimate:
+            guard var state = draft.decodeState(AIEstimateDraftState.self) else { return nil }
+            var changed = convertRoute(of: &state, foodsByID: foodsByID, plan: plan)
+            if var quickLog = state.quickLog, convertItems(of: &quickLog, foodsByID: foodsByID, plan: plan) {
+                state.quickLog = quickLog
+                changed = true
+            }
+            return changed ? try? JSONEncoder().encode(state) : nil
+        default:
+            return nil
+        }
+    }
+
+    private static func convertItems(
+        of state: inout LogEntryDraftState,
+        foodsByID: [UUID: FoodItem],
+        plan: FoodMergePlan
+    ) -> Bool {
+        guard var items = state.items, convertSnapshots(&items, foodsByID: foodsByID, plan: plan) else { return false }
+        state.items = items
+        return true
+    }
+
+    private static func convertRoute(
+        of state: inout AIEstimateDraftState,
+        foodsByID: [UUID: FoodItem],
+        plan: FoodMergePlan
+    ) -> Bool {
+        guard var route = state.route, let food = foodsByID[route.foodID] else { return false }
+        guard
+            let portion = plan.convertedPortion(quantity: route.quantity, unit: route.unit, of: food),
+            let servings = EntryHelper.portionMultiplier(
+                quantity: portion.quantity,
+                unit: portion.unit,
+                servingSize: plan.servingSize,
+                servingWeight: plan.servingWeight,
+                servingWeightUnit: plan.kept.servingWeightUnit
+            )
+        else {
+            state.route = nil
+            state.routedState = nil
+            return true
+        }
+        route.foodID = plan.kept.id
+        route.seedKey = plan.kept.seedKey
+        route.quantity = portion.quantity
+        route.unit = portion.unit
+        route.servings = servings
+        state.route = route
+
+        if food.type == .recipe,
+            var page = state.routedState.flatMap({ try? JSONDecoder().decode(LogRecipeDraftState.self, from: $0) })
+        {
+            convertPortion(&page.portionQuantity, unit: &page.portionUnitSelection, of: food, plan: plan)
+            _ = convertSnapshots(&page.ingredients, foodsByID: foodsByID, plan: plan)
+            page.name = plan.trimmedName
+            state.routedState = try? JSONEncoder().encode(page)
+        } else if var page = state.routedState.flatMap({ try? JSONDecoder().decode(LogEntryDraftState.self, from: $0) }) {
+            convertPortion(&page.portionQuantity, unit: &page.portionUnitSelection, of: food, plan: plan)
+            page.name = plan.trimmedName
+            state.routedState = try? JSONEncoder().encode(page)
+        }
+        return true
+    }
+
+    private static func convertPortion(
+        _ quantity: inout String,
+        unit: inout String,
+        of food: FoodItem,
+        plan: FoodMergePlan
+    ) {
+        guard let amount = Double(quantity),
+            let portion = plan.convertedPortion(quantity: amount, unit: unit, of: food)
+        else { return }
+        quantity = EntryHelper.format(portion.quantity)
+        unit = portion.unit
+    }
+
     private static func convertSnapshots(
         _ snapshots: inout [DraftIngredientSnapshot],
         foodsByID: [UUID: FoodItem],
@@ -660,6 +742,7 @@ enum FoodMerger {
                 snapshot.baseServingUnitName = plan.servingUnit
             }
             snapshot.foodItemID = plan.kept.id
+            snapshot.seedKey = plan.kept.seedKey
             snapshot.name = plan.trimmedName
             snapshots[index] = snapshot
             changed = true
