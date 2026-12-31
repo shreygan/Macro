@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds the real Macro from main and installs it on a connected iPhone.
+# Builds the real Macro from main and installs it on a connected iPhone, after saving a copy of its data.
 # Everything run from Xcode is Macro Dev; only this script gives a build the real app's ID and iCloud container.
 # Usage: Tools/install-macro.sh [--build-only] [device-udid]
 #   --build-only  build and check the app on any branch, without installing it
@@ -68,6 +68,8 @@ fi
 
 check_tree
 [[ "$(git rev-parse --short HEAD)" == "$commit" ]] || fail "main moved while building. Run this again."
+
+Tools/save-macro-copy.sh "$device" || fail "Couldn't save a copy of Macro's data first, so nothing was installed."
 
 xcrun devicectl device install app --device "$device" "$app" >/dev/null
 mkdir -p "$(dirname "$installs")"
