@@ -138,7 +138,7 @@ enum QuickLogger {
             context.delete(item)
         }
 
-        if let draft = record.draft {
+        if let draft = record.draft, !DraftStore.exists(id: draft.id, in: context) {
             draft.insert(
                 foodItem: draft.foodItemID.flatMap(relationships.food),
                 in: context
@@ -235,6 +235,9 @@ enum QuickLogger {
                 fiber: ingredient.activeFiber * multiplier,
                 displayOrder: index
             )
+            if let drink = ingredient.drinkAmounts(multiplier: multiplier) {
+                child.drinkAmounts = drink
+            }
             context.insert(child)
             children.append(child)
         }

@@ -53,22 +53,28 @@ struct IngredientSelectionView: View {
     @Environment(\.tracksHydration) private var tracksHydration
 
     var excludedRecipe: FoodItem?
+    var title = String(localized: "Add Ingredient")
+    var onAddCustomItem: ((LogRecipeIngredient) -> Void)?
     var onAdd: ([FoodItem]) -> Void
 
     @State private var selection: IngredientSelection
 
     @State private var activeSheet: ActiveSheet?
     enum ActiveSheet: Identifiable {
-        case newIngredient, newFood, newDrink
+        case newIngredient, newFood, newDrink, customItem
         var id: Int { hashValue }
     }
 
     init(
         inRecipeIDs: Set<UUID> = [],
         excludedRecipe: FoodItem? = nil,
+        title: String = String(localized: "Add Ingredient"),
+        onAddCustomItem: ((LogRecipeIngredient) -> Void)? = nil,
         onAdd: @escaping ([FoodItem]) -> Void
     ) {
         self.excludedRecipe = excludedRecipe
+        self.title = title
+        self.onAddCustomItem = onAddCustomItem
         self.onAdd = onAdd
         self._selection = State(
             initialValue: IngredientSelection(
@@ -81,7 +87,7 @@ struct IngredientSelectionView: View {
     var body: some View {
         NavigationStack {
             LibraryView(
-                title: "Add Ingredient",
+                title: title,
                 searchPrompt: "Search your library",
                 swipeActions: [],
                 fallbackEntryType: .ingredient,
@@ -101,14 +107,22 @@ struct IngredientSelectionView: View {
                                     ButtonRow(
                                         icon: .appSymbol(.food),
                                         title: "Add Food",
-                                        bottomPadding: tracksHydration ? 2 : 16
+                                        bottomPadding: tracksHydration || onAddCustomItem != nil ? 2 : 16
                                     ) { activeSheet = .newFood }
 
                                     if tracksHydration {
                                         ButtonRow(
                                             icon: .appSymbol(.drink),
-                                            title: "Add Drink"
+                                            title: "Add Drink",
+                                            bottomPadding: onAddCustomItem != nil ? 2 : 16
                                         ) { activeSheet = .newDrink }
+                                    }
+
+                                    if onAddCustomItem != nil {
+                                        ButtonRow(
+                                            icon: .customSymbol("square.and.pencil"),
+                                            title: String(localized: "Custom Item")
+                                        ) { activeSheet = .customItem }
                                     }
                                 }
                             }
@@ -155,6 +169,8 @@ struct IngredientSelectionView: View {
                         isPushedView: true,
                         onSelectInstantly: selectCreated
                     )
+                case .customItem:
+                    CustomItemView(onAdd: addCustomItem)
                 }
             }
             .toolbar {
@@ -197,6 +213,12 @@ struct IngredientSelectionView: View {
     private func selectCreated(_ food: FoodItem) {
         selection.add(food)
         activeSheet = nil
+    }
+
+    private func addCustomItem(_ item: LogRecipeIngredient) {
+        onAddCustomItem?(item)
+        onAdd(selection.items)
+        dismiss()
     }
 
     private func confirm() {

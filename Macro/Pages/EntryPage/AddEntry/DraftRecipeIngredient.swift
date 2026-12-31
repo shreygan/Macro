@@ -25,6 +25,7 @@ struct DraftRecipeIngredient: Identifiable, IngredientPortion {
     var baseCarbs: Double
     var baseFat: Double
     var baseFiber: Double
+    var baseDrink: DrinkAmounts?
 
     init(item: FoodItem) {
         self.item = item
@@ -62,6 +63,7 @@ struct DraftRecipeIngredient: Identifiable, IngredientPortion {
         self.baseCarbs = recipeIngredient.baseCarbs
         self.baseFat = recipeIngredient.baseFat
         self.baseFiber = recipeIngredient.baseFiber
+        self.baseDrink = recipeIngredient.baseDrink
     }
 
     init(snapshot: DraftIngredientSnapshot, item: FoodItem?) {
@@ -79,6 +81,7 @@ struct DraftRecipeIngredient: Identifiable, IngredientPortion {
         self.baseCarbs = snapshot.baseCarbs
         self.baseFat = snapshot.baseFat
         self.baseFiber = snapshot.baseFiber
+        self.baseDrink = item == nil ? snapshot.drink : nil
     }
 
     init(logIngredient: LogRecipeIngredient) {
@@ -96,10 +99,11 @@ struct DraftRecipeIngredient: Identifiable, IngredientPortion {
         self.baseCarbs = logIngredient.baseCarbs
         self.baseFat = logIngredient.baseFat
         self.baseFiber = logIngredient.baseFiber
+        self.baseDrink = logIngredient.ingredientItem == nil ? logIngredient.baseDrink : nil
     }
 
     var displaySource: String { item?.source?.source ?? "" }
-    var displayType: EntryType { item?.type ?? .ingredient }
+    var displayType: EntryType { item?.type ?? (baseDrink != nil ? .drink : .ingredient) }
     var isCustomDefaultServing: Bool { item?.isCustomDefaultServing ?? false }
     var servingUnitName: String { baseServingUnitName ?? "serving" }
 
@@ -124,6 +128,7 @@ struct DraftRecipeIngredient: Identifiable, IngredientPortion {
             baseFiber: baseFiber
         )
         ingredient.ingredientItem = item
+        ingredient.baseDrink = item == nil ? baseDrink : nil
         ingredient.parentRecipe = parentRecipe
         return ingredient
     }

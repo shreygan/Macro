@@ -15,6 +15,13 @@ struct IngredientRowView: View {
     let shouldShowIngredientIcons: Bool
     var isEnabled: Bool = true
     let onDelete: () -> Void
+    var onTap: (() -> Void)? = nil
+    var suggestionTag: LocalizedStringKey? = nil
+
+    private var tag: LocalizedStringKey? {
+        if draft.estimateTag == .checkMacros { return draft.estimateTag?.title }
+        return suggestionTag ?? draft.estimateTag?.title
+    }
 
     var body: some View {
         let baseUnit = draft.servingUnitName
@@ -62,7 +69,18 @@ struct IngredientRowView: View {
                 .transition(.opacity)
             }
         }
+        .nameTag(tag)
         .drink(draft.drinkRowInfo)
+        .contentShape(Rectangle())
+        .gesture(
+            TapGesture().onEnded { onTap?() },
+            including: onTap != nil && isEnabled ? .all : .subviews
+        )
+        .accessibilityActions {
+            if let onTap, isEnabled {
+                Button("Edit Item", action: onTap)
+            }
+        }
 
         // Swipe-to-delete is only available when editable
         ZStack {
@@ -79,3 +97,4 @@ struct IngredientRowView: View {
         .animation(.snappy(duration: 0.3), value: isEnabled)
     }
 }
+

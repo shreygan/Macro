@@ -426,6 +426,9 @@ enum LoggedEntryUpdater {
                 fiber: ingredient.baseFiber * ingredientMultiplier,
                 displayOrder: index
             )
+            if let drink = ingredient.baseDrink, ingredientMultiplier.isFinite {
+                child.drinkAmounts = drink.scaled(by: ingredientMultiplier)
+            }
             context.insert(child)
             newChildren.append(child)
 
