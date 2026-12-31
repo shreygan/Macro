@@ -226,6 +226,19 @@ extension EstimatedItem {
         return containerMl * min(fillFraction, 1) * (1 - min(iceFraction, 1))
     }
 
+    // A powder's serving weighs only the powder ("1 scoop (32 g)"), so dividing the drink's volume by it
+    // counts a dozen scoops. Spreading the volume over the servings keeps the count right.
+    var sizedToDrink: EstimatedItem {
+        guard let drinkVolumeML else { return self }
+        let volume = max(drinkVolumeML, eatenGrams ?? 0)
+        let statesGrams = serving.contains(/\d\s*g\b/) && !isVolume
+        guard statesGrams, servingGrams > 0, servingGrams != 100, servingGrams < volume * 0.25 else { return self }
+        if let eatenGrams, eatenGrams > 0, eatenGrams < drinkVolumeML * 0.5 { return self }
+        var item = self
+        item.servingGrams = (amountEaten ?? volume) / (servings > 0 ? servings : 1)
+        return item
+    }
+
     var amountEaten: Double? {
         if let eatenGrams, eatenGrams > 0 { return eatenGrams }
         return drinkVolumeML

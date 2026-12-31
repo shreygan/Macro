@@ -194,7 +194,7 @@ final class NutritionEstimator {
         reasoning: ContextOptions.ReasoningLevel? = .moderate,
         greedy: Bool = false
     ) async throws(EstimatorError) -> MealEstimateResult {
-        let estimate: MealEstimate
+        var estimate: MealEstimate
         let response: (duration: Duration, reasoning: String?, usage: LanguageModelSession.Usage, reasoningEntries: Int)
         switch prompt {
         case .meal:
@@ -218,6 +218,7 @@ final class NutritionEstimator {
                 greedy: greedy
             )
             estimate = output.content
+            estimate.items = estimate.items.map(\.sizedToDrink)
             response = (output.duration, output.reasoning, output.usage, output.reasoningEntries)
         }
         return MealEstimateResult(
