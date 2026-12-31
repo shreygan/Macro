@@ -17,6 +17,9 @@ struct DraftRow: View {
     var statusSymbol: String?
     var drink: DrinkRowInfo?
     var drinkSource: String?
+    var estimateDraftID: UUID?
+    var estimatePhotos: String?
+    var hasEstimate = false
 
     var action: (() -> Void)?
 
@@ -52,9 +55,19 @@ struct DraftRow: View {
         }
 
         let typeName = draft.entryType?.rawValue.capitalized ?? "Entry"
-        self.name = draft.name.isEmpty ? "New \(typeName)" : draft.name
+        self.name =
+            draft.name.isEmpty
+            ? draft.kind == .aiEstimate ? String(localized: "Log with AI") : "New \(typeName)"
+            : draft.name
         self.subtitle = Self.buildSubtitle(for: draft, units: servingUnits)
         self.icon = draft.entryType?.appSymbol
+
+        if draft.kind == .aiEstimate {
+            let photoCount = draft.photos?.count ?? 0
+            self.estimateDraftID = draft.id
+            self.hasEstimate = draft.decodeState(AIEstimateDraftState.self)?.estimate != nil
+            self.estimatePhotos = photoCount == 0 ? nil : photoCount == 1 ? "1 photo" : "\(photoCount) photos"
+        }
 
         if draft.kind?.isLog == true {
             if showsLogDate, let timestamp = draft.timestamp {
@@ -124,7 +137,7 @@ struct DraftRow: View {
         let detail: String
 
         switch draft.kind {
-        case .logFood:
+        case .logFood, .quickLog:
             guard let state = draft.decodeState(LogEntryDraftState.self)
             else { return (nil, "", nil) }
             source = state.sourceSelection
@@ -170,7 +183,7 @@ struct DraftRow: View {
         let detail: String
 
         switch draft.kind {
-        case .logFood:
+        case .logFood, .quickLog:
             guard let state = draft.decodeState(LogEntryDraftState.self)
             else { return "" }
             source = state.sourceSelection
@@ -203,6 +216,18 @@ struct DraftRow: View {
             source = state.source
             let count = state.ingredients.count
             detail = count == 1 ? "1 ingredient" : "\(count) ingredients"
+        case .aiEstimate:
+            let state = draft.decodeState(AIEstimateDraftState.self)
+            let photoCount = draft.photos?.count ?? 0
+            let photos = photoCount == 0 ? nil : photoCount == 1 ? "1 photo" : "\(photoCount) photos"
+            let preview = state?.descriptionPreview ?? ""
+            return [
+                state?.estimate == nil ? nil : String(localized: "Estimated"),
+                photos,
+                state?.estimate == nil && !preview.isEmpty ? preview : nil,
+            ]
+            .compactMap(\.self)
+            .joined(separator: " · ")
         case nil:
             return ""
         }
@@ -225,8 +250,10 @@ struct DraftRow: View {
     }
 
     var body: some View {
+        let estimateStatus = estimateDraftID.flatMap { AIEstimateJobs.shared.rowStatus(for: $0, hasEstimate: hasEstimate) }
         let subtitle =
-            drink?.amountText(unit: volumeUnit).map {
+            estimateStatus.map { [$0, estimatePhotos].compactMap(\.self).joined(separator: " · ") }
+            ?? drink?.amountText(unit: volumeUnit).map {
                 [drinkSource, $0].compactMap(\.self).joined(separator: " · ")
             } ?? self.subtitle
 
