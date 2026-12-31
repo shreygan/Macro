@@ -28,7 +28,7 @@ struct MacroApp: App {
         let modelConfiguration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false,
-            cloudKitDatabase: .private(CloudSyncMonitor.containerIdentifier)
+            cloudKitDatabase: Self.cloudKitDatabase
         )
 
         do {
@@ -41,6 +41,14 @@ struct MacroApp: App {
         }
     }()
 
+    private static var cloudKitDatabase: ModelConfiguration.CloudKitDatabase {
+        #if targetEnvironment(simulator)
+        // Opened with sync on and no Apple Account signed in, iOS empties the copy.
+        if CopyExporter.destination != nil { return .none }
+        #endif
+        return .private(CloudSyncMonitor.containerIdentifier)
+    }
+
     @State private var syncMonitor: CloudSyncMonitor
     @State private var backupStore: CloudBackupStore
 
@@ -51,6 +59,12 @@ struct MacroApp: App {
         let backupStore = CloudBackupStore()
         _syncMonitor = State(initialValue: syncMonitor)
         _backupStore = State(initialValue: backupStore)
+        #if targetEnvironment(simulator)
+        if let destination = CopyExporter.destination {
+            CopyExporter.run(to: destination, from: sharedModelContainer.mainContext)
+            return
+        }
+        #endif
         AutomaticBackup.register(store: backupStore, container: sharedModelContainer, syncMonitor: syncMonitor)
         let context = sharedModelContainer.mainContext
         AIEstimateJobs.shared.restoreStrandedDrafts(in: context)
