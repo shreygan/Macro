@@ -2,7 +2,7 @@
 //  QuickLogView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/26/26.
+//  Created by Shrey Gangwar on 2026-10-26.
 //
 
 import PhotosUI
@@ -273,11 +273,12 @@ struct QuickLogView: View {
         } else if draft == nil, estimate == nil, let previousEntry, let children = previousEntry.childEntries,
             !children.isEmpty
         {
-            let multiplier = previousEntry.loggedQuantity > 0 ? previousEntry.loggedQuantity : 1
+            let portion = previousEntry.portionCount
             initialItems = children.sorted { $0.displayOrder < $1.displayOrder }
-                .map { LogRecipeIngredient(loggedEntry: $0, recipeMultiplier: multiplier) }
+                .map { LogRecipeIngredient(loggedEntry: $0, recipeMultiplier: portion) }
             state.items = initialItems.map(DraftIngredientSnapshot.init)
             state.manualOverrideToggle = previousEntry.isManualOverride
+            state.portionQuantity = EntryHelper.format(portion)
             state.portionUnitSelection = "serving"
             state.scaleBase = nil
         } else if let estimate, estimate.estimate.items.count >= 2 {
