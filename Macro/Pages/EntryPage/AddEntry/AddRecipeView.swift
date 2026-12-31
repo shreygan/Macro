@@ -2,7 +2,7 @@
 //  AddRecipeView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/17/26.
+//  Created by Shrey Gangwar on 2026-05-17.
 //
 
 import SwiftData
@@ -127,6 +127,9 @@ struct AddRecipeView: View {
             )
             _customServingSize = State(initialValue: state.customServingSize)
             _stickyNote = State(initialValue: state.stickyNote)
+            _isAIEstimated = State(initialValue: state.isAIEstimated == true)
+            _aiDescription = State(initialValue: state.aiDescription)
+            _aiAssumptions = State(initialValue: state.aiAssumptions ?? [])
 
             let items = DraftStore.foodItems(
                 for: state.ingredients,
@@ -157,7 +160,11 @@ struct AddRecipeView: View {
     private static func fullState(of prefill: AddRecipePrefill) -> AddRecipeDraftState {
         var state = prefill.state
         state.ingredients = prefill.ingredients.map { DraftIngredientSnapshot($0) }
-        return state
+        return state.withAIDetails(
+            isEstimated: prefill.isAIEstimated,
+            description: prefill.aiDescription,
+            assumptions: prefill.aiAssumptions
+        )
     }
 
     private static func details(of prefill: AddRecipePrefill?) -> AddRecipeDraftState {
@@ -287,6 +294,7 @@ struct AddRecipeView: View {
             stickyNote: stickyNote,
             defaultLocation: defaultLocation
         )
+        .withAIDetails(isEstimated: isAIEstimated, description: aiDescription, assumptions: aiAssumptions)
     }
 
     @discardableResult

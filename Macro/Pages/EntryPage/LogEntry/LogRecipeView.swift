@@ -466,7 +466,7 @@ struct LogRecipeView: View {
                     servingWeight: calculatedTotalWeight > 0
                         ? calculatedTotalWeight : nil,
                     servingWeightUnit: recipe.servingWeightUnit,
-                    isAIEstimated: false,
+                    isAIEstimated: recipe.isAIEstimated,
                     calories: totalBaseCalories,
                     protein: totalBaseProtein,
                     carbs: totalBaseCarbs,
@@ -478,6 +478,7 @@ struct LogRecipeView: View {
                     stickyNote: pinnedNote.map { Note(text: $0) }
                 )
 
+                newRecipe.setAIDetails(description: recipe.aiDescription, assumptions: recipe.aiAssumptionLines)
                 modelContext.insert(newRecipe)
                 createdRecipe = newRecipe
 

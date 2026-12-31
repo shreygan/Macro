@@ -355,6 +355,18 @@ struct AddRecipeDraftState: Codable, Equatable {
 
     var defaultLocation: EntryLocation? = nil
 
+    var isAIEstimated: Bool? = nil
+    var aiDescription: String? = nil
+    var aiAssumptions: [String]? = nil
+
+    func withAIDetails(isEstimated: Bool, description: String?, assumptions: [String]) -> AddRecipeDraftState {
+        var state = self
+        state.isAIEstimated = isEstimated ? true : nil
+        state.aiDescription = isEstimated ? description : nil
+        state.aiAssumptions = isEstimated && !assumptions.isEmpty ? assumptions : nil
+        return state
+    }
+
     static let empty = AddRecipeDraftState(
         name: "",
         source: "",

@@ -463,15 +463,7 @@ struct LogEntryView: View {
     }
 
     private func attemptSave() {
-        let values = MacroSanityCheck.Values(
-            calories: calorie,
-            protein: protein,
-            carbs: carbs,
-            fat: fat,
-            fiber: fiber,
-            weight: food.servingWeight.map { $0 * activeMultiplier },
-            weightUnit: food.servingWeightUnit
-        )
+        let values = enteredValues
         let matchesPrevious = values.hasSameMacros(as: previousMacros)
         let isUntouched =
             matchesPrevious
@@ -496,6 +488,22 @@ struct LogEntryView: View {
         } else {
             saveEntry()
         }
+    }
+
+    private var enteredValues: MacroSanityCheck.Values {
+        MacroSanityCheck.Values(
+            calories: calorie,
+            protein: protein,
+            carbs: carbs,
+            fat: fat,
+            fiber: fiber,
+            weight: food.servingWeight.map { $0 * activeMultiplier },
+            weightUnit: food.servingWeightUnit
+        )
+    }
+
+    private var hasTypedMacros: Bool {
+        manualOverrideToggle && !enteredValues.hasSameMacros(as: .init(food, multiplier: activeMultiplier))
     }
 
     private func saveEntry() {
@@ -622,6 +630,7 @@ struct LogEntryView: View {
         RecentLocationStore.record(location, in: modelContext)
 
         if saveOption == .updateOriginal || saveOption == .saveAsNew {
+            let staysAIEstimated = food.isAIEstimated && !hasTypedMacros
             let safeMultiplier = activeMultiplier > 0 ? activeMultiplier : 1.0
             let baseCal =
                 manualOverrideToggle
@@ -643,6 +652,8 @@ struct LogEntryView: View {
                 food.source = resolvedSource
                 food.category = resolvedCategory
                 food.foodGroup = resolvedFoodGroup
+                food.isAIEstimated = staysAIEstimated
+                food.setAIDetails(description: food.aiDescription, assumptions: food.aiAssumptionLines)
 
                 if manualOverrideToggle {
                     food.calories = baseCal
@@ -664,7 +675,7 @@ struct LogEntryView: View {
                     servingUnit: food.servingUnit,
                     servingWeight: food.servingWeight,
                     servingWeightUnit: food.servingWeightUnit,
-                    isAIEstimated: false,
+                    isAIEstimated: staysAIEstimated,
                     calories: baseCal,
                     protein: basePro,
                     carbs: baseCarb,
@@ -675,6 +686,7 @@ struct LogEntryView: View {
                     defaultLocation: food.defaultLocation,
                     stickyNote: pinnedNote.map { Note(text: $0) }
                 )
+                newFood.setAIDetails(description: food.aiDescription, assumptions: food.aiAssumptionLines)
                 modelContext.insert(newFood)
                 if isDrink {
                     var drinkForm = DrinkFormState(food: food, unit: .milliliters)
