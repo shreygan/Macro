@@ -171,7 +171,6 @@ struct HydrationCard: View {
 
     let date: Date
     let dayStartMinutes: Int
-    let logicalToday: Date
     let goalML: Double?
     let unit: VolumeUnit
     var onLogDrink: (FoodItem?) -> Void
@@ -185,7 +184,6 @@ struct HydrationCard: View {
     init(
         date: Date,
         dayStartMinutes: Int,
-        logicalToday: Date,
         goalML: Double?,
         unit: VolumeUnit,
         onLogDrink: @escaping (FoodItem?) -> Void,
@@ -198,7 +196,6 @@ struct HydrationCard: View {
     ) {
         self.date = date
         self.dayStartMinutes = dayStartMinutes
-        self.logicalToday = logicalToday
         self.goalML = goalML
         self.unit = unit
         self.onLogDrink = onLogDrink
@@ -255,7 +252,6 @@ struct HydrationCard: View {
                 toastCenter.show(
                     .hydrationLogged(
                         entry,
-                        title: HydrationLogger.loggedTitle(forDay: date, logicalToday: logicalToday),
                         unit: unit,
                         in: modelContext,
                         presenter: toastCenter
@@ -740,7 +736,6 @@ private struct SegmentGrowth: ViewModifier, Animatable {
         HydrationCard(
             date: .now,
             dayStartMinutes: 0,
-            logicalToday: Calendar.current.startOfDay(for: .now),
             goalML: 2500,
             unit: .milliliters,
             onLogDrink: { _ in },
@@ -775,7 +770,6 @@ private struct SegmentGrowth: ViewModifier, Animatable {
         HydrationCard(
             date: .now,
             dayStartMinutes: 0,
-            logicalToday: Calendar.current.startOfDay(for: .now),
             goalML: 2500,
             unit: .milliliters,
             onLogDrink: { _ in },
@@ -818,7 +812,6 @@ private struct SegmentGrowth: ViewModifier, Animatable {
         HydrationCard(
             date: .now,
             dayStartMinutes: 0,
-            logicalToday: Calendar.current.startOfDay(for: .now),
             goalML: nil,
             unit: .milliliters,
             onLogDrink: { _ in },
