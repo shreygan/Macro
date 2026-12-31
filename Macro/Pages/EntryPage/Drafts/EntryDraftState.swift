@@ -381,3 +381,48 @@ struct AddRecipeDraftState: Codable, Equatable {
         stickyNote: ""
     )
 }
+
+// Blanks take the filled-in value, so clearing a copied field doesn't count as typing one.
+extension AddEntryDraftState {
+    func fillingBlanks(from filled: AddEntryDraftState) -> AddEntryDraftState {
+        var state = self
+        let fields: [WritableKeyPath<AddEntryDraftState, String>] = [
+            \.source, \.category, \.foodGroup, \.servingSize, \.servingWeight, \.customServingSize,
+            \.macros.calories, \.macros.protein, \.macros.carbs, \.macros.fat, \.macros.fiber,
+        ]
+        for field in fields where state[keyPath: field].isBlank {
+            state[keyPath: field] = filled[keyPath: field]
+        }
+        guard let filledDrink = filled.drink else { return state }
+        guard var drink = state.drink else {
+            state.drink = filledDrink
+            return state
+        }
+        if drink.volume.isBlank { drink.exactVolumeML = filledDrink.exactVolumeML }
+        if drink.abv.isBlank { drink.isCustomABV = filledDrink.isCustomABV }
+        for field in [\DrinkFormState.volume, \.servingName, \.caffeine, \.abv, \.hydrationPercent]
+        where drink[keyPath: field].isBlank {
+            drink[keyPath: field] = filledDrink[keyPath: field]
+        }
+        state.drink = drink
+        return state
+    }
+}
+
+extension AddRecipeDraftState {
+    func fillingBlanks(from filled: AddRecipeDraftState) -> AddRecipeDraftState {
+        var state = self
+        for field in [\AddRecipeDraftState.source, \.category, \.servingSize, \.servingWeight, \.customServingSize]
+        where state[keyPath: field].isBlank {
+            state[keyPath: field] = filled[keyPath: field]
+        }
+        if state.ingredients.isEmpty { state.ingredients = filled.ingredients }
+        return state
+    }
+}
+
+extension String {
+    fileprivate var isBlank: Bool {
+        trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}

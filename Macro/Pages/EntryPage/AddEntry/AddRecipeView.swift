@@ -207,7 +207,7 @@ struct AddRecipeView: View {
     }
 
     private var hasTypedDetails: Bool {
-        Self.details(of: draftState) != filledDetails
+        Self.details(of: draftState).fillingBlanks(from: filledDetails) != filledDetails
     }
 
     private func refreshNameMatches() {
