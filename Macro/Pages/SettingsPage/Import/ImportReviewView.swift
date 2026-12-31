@@ -495,6 +495,7 @@ struct ImportReviewView: View {
                     library: &library,
                     resolver: resolver
                 )
+                recipeIngredient.baseDrink = recipeIngredient.ingredientItem == nil ? ingredient.baseDrink : nil
                 recipeIngredient.parentRecipe = recipe
 
                 modelContext.insert(recipeIngredient)
@@ -577,6 +578,8 @@ struct ImportReviewView: View {
         food.servingWeight = draft.servingWeight
         food.servingWeightUnit = draft.servingWeightUnit
         food.isAIEstimated = draft.isAIEstimated
+        food.aiDescription = draft.isAIEstimated ? draft.aiDescription : nil
+        food.aiAssumptions = draft.isAIEstimated ? draft.aiAssumptions : nil
         food.calories = draft.calories
         food.protein = draft.protein
         food.carbs = draft.carbs
@@ -623,7 +626,7 @@ struct ImportReviewView: View {
             ? nil
             : Note(text: draftNoteText, lastUpdated: draft.noteUpdated ?? Date())
 
-        return FoodItem(
+        let food = FoodItem(
             id: id,
             name: draft.name,
             type: draft.type,
@@ -649,6 +652,11 @@ struct ImportReviewView: View {
             stickyNote: resolvedStickyNote,
             dateAdded: draft.dateAdded ?? Date()
         )
+        if draft.isAIEstimated {
+            food.aiDescription = draft.aiDescription
+            food.aiAssumptions = draft.aiAssumptions
+        }
+        return food
     }
 
     private func resolveIngredientItem(
@@ -693,6 +701,7 @@ struct ImportReviewView: View {
         )
 
         modelContext.insert(fallback)
+        ingredient.applyFallbackDrink(to: fallback, in: modelContext)
         itemsByID[fallback.id] = fallback
         library.append(fallback)
         return fallback

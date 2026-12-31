@@ -180,6 +180,7 @@ struct DayCirclesView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
         }
         .navigationTitle("Day Circles")
         .navigationBarTitleDisplayMode(.inline)

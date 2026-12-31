@@ -69,7 +69,10 @@ extension Toast {
         presenter: ToastCenter?
     ) -> Toast {
         let typeName = EntryType(rawValue: record.typeRawValue)?.rawValue.capitalized ?? "Entry"
-        let name = record.name.isEmpty ? String(localized: "New \(typeName)") : record.name
+        let emptyName =
+            record.kindRawValue == DraftKind.aiEstimate.rawValue
+            ? String(localized: "Log with AI") : String(localized: "New \(typeName)")
+        let name = record.name.isEmpty ? emptyName : record.name
         return Toast(
             group: entryGroup,
             symbol: "trash",
@@ -90,9 +93,27 @@ extension Toast {
         )
     }
 
+    static func estimateReady(
+        draftID: UUID,
+        name: String,
+        in context: ModelContext,
+        presenter: ToastCenter?
+    ) -> Toast {
+        Toast(
+            group: "estimateReady-\(draftID.uuidString)",
+            symbol: "sparkles",
+            title: String(localized: "Estimate Ready"),
+            message: name,
+            action: Toast.Action(title: String(localized: "Open")) { [weak presenter] in
+                AIEstimateJobs.shared.open(draftID, in: context, presenter: presenter)
+            }
+        )
+    }
+
     static func draftSaved(
         id: UUID,
         name: String,
+        detail: String? = nil,
         in context: ModelContext,
         presenter: ToastCenter?
     ) -> Toast {
@@ -102,6 +123,7 @@ extension Toast {
             tint: .secondary,
             title: String(localized: "Draft Saved"),
             message: name,
+            messageDetail: detail,
             action: Toast.Action(title: String(localized: "Discard")) { [weak presenter] in
                 do {
                     let record = try withAnimation {
@@ -221,25 +243,40 @@ extension Toast {
         )
     }
 
+    private static func loggedWhen(
+        for timestamp: Date,
+        in context: ModelContext
+    ) -> (title: String, time: String?) {
+        let dayStartMinutes = (try? context.fetch(FetchDescriptor<User>()))?.first?.dayStartMinutes ?? 0
+        let calendar = Calendar.current
+        let day = calendar.logicalDay(for: timestamp, dayStartMinutes: dayStartMinutes)
+        let today = calendar.logicalDay(for: .now, dayStartMinutes: dayStartMinutes)
+        let title = HydrationLogger.loggedTitle(forDay: day, logicalToday: today)
+        let isNow = day == today && abs(timestamp.timeIntervalSinceNow) < 5 * 60
+        let time = isNow ? nil : timestamp.formatted(date: .omitted, time: .shortened).lowercased()
+        return (title, time)
+    }
+
     static func entryLogged(
         _ record: LogUndoRecord,
-        title: String,
         in context: ModelContext,
         presenter: ToastCenter
     ) -> Toast {
         let entry = record.entry
         let name = entry.name
         let isDrink = entry.entryType == .drink && entry.volumeML > 0
+        let when = loggedWhen(for: entry.timestamp, in: context)
         let unit = (try? context.fetch(FetchDescriptor<User>()))?.first?.volumeUnit ?? .localeDefault
         return Toast(
             group: entryGroup,
             kind: .success,
             symbol: "checkmark",
-            title: title,
+            title: when.title,
             message: isDrink ? [entry.name, entry.sizeName].compactMap(\.self).joined(separator: " · ") : entry.name,
             messageDetail: isDrink
                 ? unit.formattedAmount(entry.volumeML)
                 : String(localized: "\(EntryHelper.formatMacro(entry.calories)) kcal"),
+            time: when.time,
             location: {
                 guard !entry.isDeleted, entry.modelContext != nil, !entry.needsLocationName
                 else { return nil }
@@ -276,19 +313,20 @@ extension Toast {
     static func hydrationLogged(
         _ entry: LoggedEntry,
         originalDrink: MacroBackup.FoodRecord? = nil,
-        title: String,
         unit: VolumeUnit,
         in context: ModelContext,
         presenter: ToastCenter
     ) -> Toast {
         let name = entry.name
+        let when = loggedWhen(for: entry.timestamp, in: context)
         return Toast(
             group: entryGroup,
             kind: .success,
             symbol: "checkmark",
-            title: title,
+            title: when.title,
             message: [entry.name, entry.sizeName].compactMap(\.self).joined(separator: " · "),
             messageDetail: unit.formattedAmount(entry.volumeML),
+            time: when.time,
             action: Toast.Action(title: String(localized: "Edit")) { [weak presenter] in
                 guard !entry.isDeleted, entry.modelContext != nil else { return }
                 presenter?.presentSheet(
@@ -377,6 +415,32 @@ extension Toast {
                 } catch {
                     presenter?.show(
                         .failure(String(localized: "Couldn't Update Library"), message: food.name)
+                    )
+                }
+            }
+        )
+    }
+
+    static func removedFromRecents(
+        _ entries: [LoggedEntry],
+        name: String,
+        in context: ModelContext,
+        presenter: ToastCenter?
+    ) -> Toast {
+        Toast(
+            group: entryGroup,
+            symbol: "clock.badge.xmark",
+            tint: .secondary,
+            title: String(localized: "Removed from Recents"),
+            message: name,
+            action: Toast.Action(title: String(localized: "Undo")) { [weak presenter] in
+                do {
+                    try withAnimation {
+                        try EntryActions.setHiddenFromRecents(false, for: entries, in: context)
+                    }
+                } catch {
+                    presenter?.show(
+                        .failure(String(localized: "Couldn't Update Recents"), message: name)
                     )
                 }
             }
@@ -514,16 +578,85 @@ enum EntryActions {
             || (food.isLoggableDrink && entry.volumeML > 0)
     }
 
+    static func canQuickLogAgain(_ entry: LoggedEntry) -> Bool {
+        entry.originalFoodItem == nil
+            && entry.parentEntry == nil
+            && !entry.isHydrationLog
+            && (entry.entryType != .drink || entry.volumeML > 0)
+    }
+
+    static func setHiddenFromRecents(
+        _ isHidden: Bool,
+        for entries: [LoggedEntry],
+        in context: ModelContext
+    ) throws {
+        for entry in entries where !entry.isDeleted && entry.modelContext != nil {
+            entry.isHiddenFromRecents = isHidden
+        }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    static func removeFromRecents(
+        _ food: FoodItem,
+        in context: ModelContext,
+        toastCenter: ToastCenter?
+    ) {
+        let entries = (food.loggedEntries ?? []).filter {
+            $0.parentEntry == nil && !$0.isHiddenFromRecents
+        }
+        removeFromRecents(entries, name: food.name, in: context, toastCenter: toastCenter)
+    }
+
+    static func removeFromRecents(
+        _ entry: LoggedEntry,
+        in context: ModelContext,
+        toastCenter: ToastCenter?
+    ) {
+        let key = LibrarylessLogMatcher.nameKey(entry.name)
+        let descriptor = FetchDescriptor<LoggedEntry>(
+            predicate: #Predicate {
+                $0.originalFoodItem == nil && $0.parentEntry == nil && !$0.isHiddenFromRecents
+            }
+        )
+        let entries = ((try? context.fetch(descriptor)) ?? [entry]).filter {
+            LibrarylessLogMatcher.nameKey($0.name) == key
+        }
+        removeFromRecents(entries, name: entry.name, in: context, toastCenter: toastCenter)
+    }
+
+    private static func removeFromRecents(
+        _ entries: [LoggedEntry],
+        name: String,
+        in context: ModelContext,
+        toastCenter: ToastCenter?
+    ) {
+        do {
+            try withAnimation {
+                try setHiddenFromRecents(true, for: entries, in: context)
+            }
+            toastCenter?.show(
+                .removedFromRecents(entries, name: name, in: context, presenter: toastCenter)
+            )
+        } catch {
+            toastCenter?.show(
+                .failure(String(localized: "Couldn't Update Recents"), message: name)
+            )
+        }
+    }
+
     static func logHydrationAgain(
         _ entry: LoggedEntry,
-        dayStartMinutes: Int,
         unit: VolumeUnit,
         in context: ModelContext,
         toastCenter: ToastCenter?
     ) {
         guard let drink = entry.originalFoodItem, drink.isLoggableDrink, entry.volumeML > 0 else { return }
         let timestamp = Date.now
-        let today = Calendar.current.logicalDay(for: timestamp, dayStartMinutes: dayStartMinutes)
         let goalFeedback = WaterGoalFeedback(at: timestamp, in: context)
         do {
             let logged = try withAnimation {
@@ -540,7 +673,6 @@ enum EntryActions {
                 toastCenter.show(
                     .hydrationLogged(
                         logged,
-                        title: HydrationLogger.loggedTitle(forDay: today, logicalToday: today),
                         unit: unit,
                         in: context,
                         presenter: toastCenter

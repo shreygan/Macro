@@ -116,11 +116,16 @@ struct PhotoDetailsChip: View {
     private func resolveLocation() async {
         guard hasLocation, let coordinate = photo.coordinate else { return }
         let saved = (try? modelContext.fetch(FetchDescriptor<SavedLocation>())) ?? []
-        if let known = PhotoPlaceNamer.knownLocation(at: coordinate, savedLocations: saved) {
+        let accuracy = PhotoPlaceNamer.Accuracy.photo(photo.horizontalAccuracy)
+        if let known = PhotoPlaceNamer.knownLocation(at: coordinate, accuracy: accuracy, savedLocations: saved) {
             location = known
             return
         }
-        let resolved = await PhotoPlaceNamer.location(at: coordinate, savedLocations: saved)
+        let resolved = await PhotoPlaceNamer.location(
+            at: coordinate,
+            accuracy: accuracy,
+            savedLocations: saved
+        )
         guard !Task.isCancelled else { return }
         location = resolved
     }

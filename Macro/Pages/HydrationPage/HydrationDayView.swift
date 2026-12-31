@@ -252,7 +252,6 @@ private struct HydrationDayScreen: View {
             }
             EntryActions.logHydrationAgain(
                 entry,
-                dayStartMinutes: dayStartMinutes,
                 unit: unit,
                 in: modelContext,
                 toastCenter: toastCenter

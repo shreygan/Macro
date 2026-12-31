@@ -1,0 +1,31 @@
+{
+  "$schema": "../../meal.schema.json",
+  "id": "chipotle-chicken-bowl",
+  "name": "Chipotle chicken burrito bowl",
+  "kind": "restaurant",
+  "tags": ["multi-item"],
+  "photos": ["1.jpg", "2.jpg"],
+  "context": {
+    "locationName": "Chipotle",
+    "capturedAt": "2026-10-20T12:30:00-07:00"
+  },
+  "truth": {
+    "basis": "restaurant",
+    "notes": "Chipotle nutrition calculator, standard portions.",
+    "items": [
+      { "name": "Chicken", "grams": 113, "calories": 180, "protein": 32, "carbs": 0, "fat": 7, "fiber": 0 },
+      { "name": "White rice", "grams": 113, "calories": 210, "protein": 4, "carbs": 40, "fat": 4, "fiber": 1 },
+      { "name": "Black beans", "grams": 113, "calories": 130, "protein": 8, "carbs": 22, "fat": 1.5, "fiber": 7 },
+      { "name": "Fresh tomato salsa", "grams": 100, "calories": 25, "protein": 0, "carbs": 4, "fat": 0, "fiber": 1 },
+      { "name": "Cheese", "grams": 28, "calories": 110, "protein": 6, "carbs": 1, "fat": 8, "fiber": 0 },
+      { "name": "Romaine lettuce", "grams": 28, "calories": 5, "protein": 0, "carbs": 1, "fat": 0, "fiber": 1 }
+    ]
+  },
+  "prompts": [
+    { "id": "photo-only", "text": "" },
+    { "id": "short", "text": "chicken bowl" },
+    { "id": "detailed", "text": "chicken burrito bowl, white rice, black beans, mild salsa, cheese, lettuce" },
+    { "id": "no-context", "text": "chicken bowl", "useContext": false },
+    { "id": "half", "text": "chicken bowl, only ate about half", "portion": 0.5 }
+  ]
+}

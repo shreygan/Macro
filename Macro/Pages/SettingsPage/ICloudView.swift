@@ -119,6 +119,7 @@ struct ICloudView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
         }
         .navigationTitle("iCloud")
         .navigationBarTitleDisplayMode(.inline)

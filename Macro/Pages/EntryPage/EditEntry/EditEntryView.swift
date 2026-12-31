@@ -2,7 +2,7 @@
 //  EditEntryView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 6/2/26.
+//  Created by Shrey Gangwar on 2026-06-02.
 //
 
 import SwiftData
@@ -582,6 +582,10 @@ struct EditEntryView: View {
             foodItem.servingWeight = parseOptionalDouble(servingWeight)
             foodItem.servingWeightUnit = servingWeightUnit
             foodItem.isAIEstimated = isAIEstimated
+            if !isAIEstimated {
+                foodItem.aiDescription = nil
+                foodItem.aiAssumptions = nil
+            }
             foodItem.calories = parseDouble(calorieValue)
             foodItem.protein = parseDouble(proteinValue)
             foodItem.carbs = parseDouble(carbsValue)
@@ -660,6 +664,7 @@ struct EditEntryView: View {
                 stickyNote: resolvedStickyNote
             )
 
+            copiedEntry.setAIDetails(description: foodItem.aiDescription, assumptions: foodItem.aiAssumptionLines)
             modelContext.insert(copiedEntry)
             if isDrink {
                 drinkForm.apply(to: copiedEntry, in: modelContext, asCopy: true)

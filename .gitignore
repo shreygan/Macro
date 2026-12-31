@@ -63,5 +63,17 @@ fastlane/test_output
 
 .claude
 
-# Local plans
+# Local plans and instructions
 Plans/
+/CLAUDE.md
+
+# Local extras
+Ω Extra/
+
+# Python
+__pycache__/
+
+# Local eval photos
+Macro/Debug/Evals.bundle/meals/*
+Macro/Debug/Evals.bundle/labels/*
+!Macro/Debug/Evals.bundle/*/_template/

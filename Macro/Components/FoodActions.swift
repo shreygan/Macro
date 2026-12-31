@@ -26,6 +26,7 @@ struct FoodActionMenuItems: View {
     var onEdit: () -> Void
     var onDuplicate: (() -> Void)? = nil
     var onMerge: (() -> Void)? = nil
+    var onRemoveFromRecents: (() -> Void)? = nil
     var onDelete: () -> Void
 
     private func togglePin() {
@@ -100,6 +101,12 @@ struct FoodActionMenuItems: View {
         if let onMerge, food.type != .recipe {
             Button(action: onMerge) {
                 Label("Merge…", systemImage: "arrow.triangle.merge")
+            }
+        }
+
+        if let onRemoveFromRecents {
+            Button(action: onRemoveFromRecents) {
+                Label("Remove from Recents", systemImage: "clock.badge.xmark")
             }
         }
 

@@ -251,6 +251,35 @@ struct SettingsView: View {
                         }
                         .padding([.top, .leading, .trailing])
 
+                        #if DEBUG
+                        Card("Debug") {
+                            RowGroup(.divider) {
+                                NavigationLink {
+                                    EstimatorEvalView()
+                                } label: {
+                                    NavigationRow(
+                                        icon: .customSymbol("sparkles"),
+                                        title: "AI Evals"
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                NavigationLink {
+                                    LabelEvalView()
+                                } label: {
+                                    NavigationRow(
+                                        icon: .customSymbol("text.viewfinder"),
+                                        title: "Label Evals"
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding([.top, .leading, .trailing])
+                        #endif
+
                         Card("Reset") {
                             InformationRow(
                                 description: syncMonitor.hasAccess
@@ -291,6 +320,7 @@ struct SettingsView: View {
                     }
                     .padding(.bottom)
                 }
+                .cancelsPressesOnScroll()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

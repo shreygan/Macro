@@ -185,6 +185,7 @@ struct GoalHistoryView: View {
                         .padding(.horizontal)
                     }
                 }
+                .cancelsPressesOnScroll()
             }
         }
         .navigationTitle("Goal History")

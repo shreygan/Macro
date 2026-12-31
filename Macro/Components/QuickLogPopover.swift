@@ -22,7 +22,7 @@ struct QuickLogPopover: View {
 
     private static var recentEntriesDescriptor: FetchDescriptor<LoggedEntry> {
         var descriptor = FetchDescriptor<LoggedEntry>(
-            predicate: #Predicate { $0.parentEntry == nil },
+            predicate: #Predicate { $0.parentEntry == nil && !$0.isHiddenFromRecents },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
         descriptor.fetchLimit = 150

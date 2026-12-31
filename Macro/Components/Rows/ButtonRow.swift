@@ -70,6 +70,7 @@ struct ButtonRow: View {
         .padding(.top, topPadding)
         .padding(.bottom, bottomPadding)
         .buttonStyle(.plain)
+        .cancelsPressesOnScroll()
     }
 }
 

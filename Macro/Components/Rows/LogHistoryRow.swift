@@ -201,7 +201,7 @@ struct LogHistoryRow: View {
 struct HydrationDayHistoryRow: View {
     let day: Date
     let summary: HydrationDaySummary
-    var action: () -> Void
+    var action: (() -> Void)?
 
     @Environment(\.volumeUnit) private var volumeUnit
     @Environment(\.tracksHydration) private var tracksHydration
@@ -245,18 +245,20 @@ struct HydrationDayHistoryRow: View {
 
             Spacer(minLength: 0)
 
-            Image(systemName: "chevron.right")
-                .font(.chevron)
-                .foregroundStyle(Color.tertiaryText)
+            if action != nil {
+                Image(systemName: "chevron.right")
+                    .font(.chevron)
+                    .foregroundStyle(Color.tertiaryText)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, RowMetrics.verticalPadding)
         .contentShape(Rectangle())
-        .onTapGesture(perform: action)
+        .onTapGesture { action?() }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens Hydration")
-        .accessibilityAction { action() }
+        .accessibilityAddTraits(action == nil ? [] : .isButton)
+        .accessibilityHint(action == nil ? "" : "Opens Hydration")
+        .accessibilityAction { action?() }
     }
 }
 

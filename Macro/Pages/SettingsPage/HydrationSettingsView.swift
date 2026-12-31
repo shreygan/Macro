@@ -142,6 +142,7 @@ struct HydrationSettingsView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
         }
         .withCustomKeyboardToolbar()
         .navigationTitle("Hydration")

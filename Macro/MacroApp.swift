@@ -45,6 +45,7 @@ struct MacroApp: App {
     @State private var backupStore: CloudBackupStore
 
     init() {
+        _ = NutritionEstimator.shared
         MacroBackupFile.removeTemporaryFiles()
         let syncMonitor = CloudSyncMonitor()
         let backupStore = CloudBackupStore()
@@ -52,6 +53,7 @@ struct MacroApp: App {
         _backupStore = State(initialValue: backupStore)
         AutomaticBackup.register(store: backupStore, container: sharedModelContainer, syncMonitor: syncMonitor)
         let context = sharedModelContainer.mainContext
+        AIEstimateJobs.shared.restoreStrandedDrafts(in: context)
         Task { await AppSeeder.seedDefaults(into: context, after: syncMonitor) }
     }
 

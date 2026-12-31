@@ -25,11 +25,12 @@ struct FullWidthDropdownRow: View {
                 .autoFloatingToolbar(for: .default)
 
             Menu {
-                ForEach(options, id: \.self) { option in
-                    Button(option.isEmpty ? "-" : option) {
-                        selection = option
+                Picker("Options", selection: $selection) {
+                    ForEach(options, id: \.self) { option in
+                        Text(option.isEmpty ? "-" : option).tag(option)
                     }
                 }
+                .pickerStyle(.inline)
 
                 Divider()
 

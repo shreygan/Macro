@@ -59,6 +59,8 @@ struct EditRecipeView: View {
     @State private var isCustomDefaultServing: Bool
     @State private var customServingSize: String
 
+    @State private var isAIEstimated: Bool
+
     @State private var stickyNote: String
 
     @State private var draftIngredients: [DraftRecipeIngredient]
@@ -115,6 +117,7 @@ struct EditRecipeView: View {
         _isCustomDefaultServing = State(
             initialValue: recipe.isCustomDefaultServing
         )
+        _isAIEstimated = State(initialValue: recipe.isAIEstimated)
         if let customSize = recipe.customServingSize {
             _customServingSize = State(
                 initialValue: Self.exactString(for: customSize)
@@ -238,7 +241,8 @@ struct EditRecipeView: View {
                 baseProtein: draft.baseProtein,
                 baseCarbs: draft.baseCarbs,
                 baseFat: draft.baseFat,
-                baseFiber: draft.baseFiber
+                baseFiber: draft.baseFiber,
+                baseDrink: draft.baseDrink
             )
         }
 
@@ -253,7 +257,7 @@ struct EditRecipeView: View {
             servingWeight: parseOptionalDouble(servingWeight)
                 ?? (calculatedTotalWeight > 0 ? calculatedTotalWeight : nil),
             servingWeightUnit: servingWeightUnit,
-            isAIEstimated: recipe.isAIEstimated,
+            isAIEstimated: isAIEstimated,
             calories: totalCalories,
             protein: totalProtein,
             carbs: totalCarbs,
@@ -383,6 +387,11 @@ struct EditRecipeView: View {
             recipe.isCustomDefaultServing = isCustomDefaultServing
             recipe.customServingSize = parseOptionalDouble(customServingSize)
             recipe.defaultLocation = defaultLocation
+            recipe.isAIEstimated = isAIEstimated
+            if !isAIEstimated {
+                recipe.aiDescription = nil
+                recipe.aiAssumptions = nil
+            }
 
             if trimmedNote.isEmpty {
                 recipe.stickyNote = nil
@@ -460,7 +469,7 @@ struct EditRecipeView: View {
                 servingUnit: resolvedUnit,
                 servingWeight: finalWeight,
                 servingWeightUnit: servingWeightUnit,
-                isAIEstimated: false,
+                isAIEstimated: isAIEstimated,
                 calories: totalCalories,
                 protein: totalProtein,
                 carbs: totalCarbs,
@@ -471,6 +480,7 @@ struct EditRecipeView: View {
                 defaultLocation: defaultLocation,
                 stickyNote: resolvedStickyNote
             )
+            newRecipe.setAIDetails(description: recipe.aiDescription, assumptions: recipe.aiAssumptionLines)
 
             modelContext.insert(newRecipe)
 
@@ -666,6 +676,13 @@ struct EditRecipeView: View {
 
                     Card {
                         RowGroup(.divider) {
+                            if recipe.isAIEstimated {
+                                ToggleRow(
+                                    title: "AI Estimated Macros",
+                                    isOn: $isAIEstimated
+                                )
+                            }
+
                             ToggleRow(
                                 title: "Set Custom Default Serving",
                                 isOn: $isCustomDefaultServing

@@ -58,6 +58,8 @@ struct LogRecipeView: View {
 
     @State private var draftID: UUID
     private let isResumedDraft: Bool
+    private let flow: LogEntryFlow?
+    private let flowPortion: (quantity: String, unit: String)?
     private let previousMacros: MacroSanityCheck.Values?
     @State private var didFinishLogging = false
     @State private var savePrompt: SavePromptStep?
@@ -354,7 +356,9 @@ struct LogRecipeView: View {
             logNote: resolvedNote
         )
 
-        let draft = DraftStore.fetch(id: draftID, in: modelContext)
+        let draft =
+            DraftStore.fetch(id: draftID, in: modelContext)
+            ?? flow.flatMap { DraftStore.fetch(id: $0.parentDraftID, in: modelContext) }
         let draftRecord = draft.map(MacroBackup.draftRecord)
         mainLog.photos = EntryHelper.applyPhotos(
             selectedPhotos,
@@ -391,6 +395,9 @@ struct LogRecipeView: View {
                 displayOrder: index
             )
 
+            if let drink = draft.drinkAmounts(multiplier: activeMultiplier) {
+                ingredientLog.drinkAmounts = drink
+            }
             modelContext.insert(ingredientLog)
             ingredientLogs.append(ingredientLog)
         }
@@ -436,6 +443,7 @@ struct LogRecipeView: View {
                         baseFiber: draft.baseFiber
                     )
                     newIngredient.ingredientItem = draft.ingredientItem
+                    newIngredient.baseDrink = draft.ingredientItem == nil ? draft.baseDrink : nil
                     newIngredient.parentRecipe = recipe
                     if let id = draft.ingredientItem?.id,
                         let date = previousDates[id]
@@ -458,7 +466,7 @@ struct LogRecipeView: View {
                     servingWeight: calculatedTotalWeight > 0
                         ? calculatedTotalWeight : nil,
                     servingWeightUnit: recipe.servingWeightUnit,
-                    isAIEstimated: false,
+                    isAIEstimated: recipe.isAIEstimated,
                     calories: totalBaseCalories,
                     protein: totalBaseProtein,
                     carbs: totalBaseCarbs,
@@ -470,6 +478,7 @@ struct LogRecipeView: View {
                     stickyNote: pinnedNote.map { Note(text: $0) }
                 )
 
+                newRecipe.setAIDetails(description: recipe.aiDescription, assumptions: recipe.aiAssumptionLines)
                 modelContext.insert(newRecipe)
                 createdRecipe = newRecipe
 
@@ -490,6 +499,7 @@ struct LogRecipeView: View {
                         baseFiber: draft.baseFiber
                     )
                     newIngredient.ingredientItem = draft.ingredientItem
+                    newIngredient.baseDrink = draft.ingredientItem == nil ? draft.baseDrink : nil
                     newIngredient.parentRecipe = newRecipe
                     modelContext.insert(newIngredient)
                     newRecipe.recipeIngredients?.append(newIngredient)
@@ -502,10 +512,14 @@ struct LogRecipeView: View {
         }
 
         DraftStore.delete(id: draftID, in: modelContext, save: false)
+        if let flow {
+            DraftStore.delete(id: flow.parentDraftID, in: modelContext, save: false)
+        }
 
         do {
             try modelContext.save()
             didFinishLogging = true
+            flow?.onLogged()
             QuickLogger.finishLocation(
                 of: mainLog,
                 awaitingCurrent: locationSelection.isCurrent && location == nil,
@@ -522,7 +536,6 @@ struct LogRecipeView: View {
                             createdListItems: createdListItems,
                             draft: draftRecord
                         ),
-                        title: String(localized: "Recipe Logged"),
                         in: modelContext,
                         presenter: toastCenter
                     )
@@ -541,6 +554,13 @@ struct LogRecipeView: View {
             modelContext.rollback()
             savePrompt = nil
         }
+    }
+
+    private var flowSubtitle: String {
+        guard let subtitle = flow?.subtitle, let flowPortion,
+            portionQuantity == flowPortion.quantity, portionUnitSelection == flowPortion.unit
+        else { return "" }
+        return subtitle
     }
 
     private var draftState: LogRecipeDraftState {
@@ -567,6 +587,7 @@ struct LogRecipeView: View {
 
     @discardableResult
     private func saveDraft() -> Bool {
+        guard !isResumedDraft || DraftStore.exists(id: draftID, in: modelContext) else { return false }
         do {
             let draft = try DraftStore.upsert(
                 id: draftID,
@@ -589,35 +610,34 @@ struct LogRecipeView: View {
 
     private func finishLoadingDraftPhotos() {
         guard isLoadingPhotos else { return }
-
-        let id = draftID
-        let items = pickerItems
-        let loadedPhotos = selectedPhotos
-        let cameraCapture = pendingCameraCapture
-        let context = modelContext
-        let toastCenter = toastCenter
-
-        Task {
-            guard
-                let photos = await PhotoPickerCard.loadPhotos(
-                    for: items,
-                    keeping: loadedPhotos,
-                    adding: cameraCapture
-                )
-            else { return }
-
-            do {
-                try DraftStore.replacePhotos(ofDraft: id, with: photos, in: context)
-            } catch {
-                toastCenter?.show(.failure(String(localized: "Couldn't Save Draft Photos")))
-            }
-        }
+        DraftStore.finishLoadingPhotos(
+            ofDraft: draftID,
+            items: pickerItems,
+            cameraCapture: pendingCameraCapture,
+            keeping: selectedPhotos,
+            in: modelContext,
+            toastCenter: toastCenter
+        )
     }
 
-    private func handleClose() {
+    private var sharedFields: LogSharedFields {
+        LogSharedFields(
+            timestamp: combineDateAndTime(date: date, time: time),
+            location: locationSelection,
+            note: newNote,
+            photos: selectedPhotos,
+            state: try? JSONEncoder().encode(draftState)
+        )
+    }
+
+    private func handleClose(_ kind: LeaveKind = .back) {
         guard !didFinishLogging, !isPhotoCoverShown else { return }
         didFinishLogging = true
 
+        if let flow {
+            flow.onLeave(sharedFields, kind)
+            return
+        }
         if isResumedDraft {
             if saveDraft() { finishLoadingDraftPhotos() }
         } else {
@@ -653,7 +673,9 @@ struct LogRecipeView: View {
     }
 
     private func autoSaveDraft() {
-        if isResumedDraft || hasDraftChanges {
+        if let flow {
+            flow.onAutosave(sharedFields)
+        } else if isResumedDraft || hasDraftChanges {
             saveDraft()
         } else {
             DraftStore.delete(id: draftID, in: modelContext)
@@ -665,9 +687,13 @@ struct LogRecipeView: View {
         previousEntry: LoggedEntry? = nil,
         draft: EntryDraft? = nil,
         isPushedView: Bool = false,
+        prefill: LogPortionPrefill? = nil,
+        flow: LogEntryFlow? = nil
     ) {
         self.recipe = recipe
         self.isPushedView = isPushedView
+        self.flow = flow
+        self.flowPortion = flow == nil ? nil : prefill.map { (EntryHelper.format($0.quantity), $0.unit) }
 
         _name = State(initialValue: previousEntry?.name ?? recipe.name)
         self.previousMacros = previousEntry.map { MacroSanityCheck.Values($0) }
@@ -742,10 +768,20 @@ struct LogRecipeView: View {
 
         _selectedPhotos = State(initialValue: [])
 
+        if let prefill {
+            _portionQuantity = State(initialValue: EntryHelper.format(prefill.quantity))
+            _portionUnitSelection = State(initialValue: prefill.unit)
+            _date = State(initialValue: prefill.timestamp)
+            _time = State(initialValue: prefill.timestamp)
+            _locationSelection = State(initialValue: prefill.location)
+            _newNote = State(initialValue: prefill.note)
+            _selectedPhotos = State(initialValue: prefill.photos)
+        }
+
         _draftID = State(initialValue: draft?.id ?? UUID())
         self.isResumedDraft = draft != nil
 
-        if let draft, let state = draft.decodeState(LogRecipeDraftState.self) {
+        if let state = draft?.decodeState(LogRecipeDraftState.self) ?? flow?.restoredState(LogRecipeDraftState.self) {
             _name = State(initialValue: state.name)
             _sourceSelection = State(initialValue: state.sourceSelection)
             _categorySelection = State(initialValue: state.categorySelection)
@@ -766,7 +802,7 @@ struct LogRecipeView: View {
 
             let items = DraftStore.foodItems(
                 for: state.ingredients,
-                in: draft.modelContext
+                in: draft?.modelContext ?? recipe.modelContext
             )
             _draftIngredients = State(
                 initialValue: state.ingredients.map { snapshot in
@@ -786,7 +822,7 @@ struct LogRecipeView: View {
             _newNote = State(initialValue: state.notes.newNote)
 
             _selectedPhotos = State(
-                initialValue: EntryHelper.loggedPhotos(from: draft.photos)
+                initialValue: draft.map { EntryHelper.loggedPhotos(from: $0.photos) } ?? prefill?.photos ?? []
             )
 
             _saveOption = State(
@@ -917,6 +953,7 @@ struct LogRecipeView: View {
             }
             .withCustomKeyboardToolbar()
             .navigationTitle("Log Recipe")
+            .navigationSubtitle(saveOption.subtitle.isEmpty ? flowSubtitle : saveOption.subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .cancellationAction) {
@@ -932,20 +969,11 @@ struct LogRecipeView: View {
 
                 ToolbarItemGroup(placement: .automatic) {
                     Menu {
-                        ForEach(LogSaveOption.allCases) { option in
-                            Button {
-                                saveOption = option
-                            } label: {
-                                if saveOption == option {
-                                    Label(
-                                        option.rawValue,
-                                        systemImage: "checkmark"
-                                    )
-                                } else {
-                                    Text(option.rawValue)
-                                }
+                        Section {
+                            ForEach(LogSaveOption.allCases) { option in
+                                Toggle(option.rawValue, isOn: $saveOption.selects(option))
+                                    .disabled(!isEdited && option != .logOnly)
                             }
-                            .disabled(!isEdited && option != .logOnly)
                         }
 
                         if hasChangedFromOriginal {
@@ -1067,7 +1095,7 @@ struct LogRecipeView: View {
             initialDraftState?.notes.stickyNote = stickyNote
             initialDraftState?.notes.pinnedBase = stickyNote
         }
-        .onLeave { handleClose() }
+        .onLeave(withKind: handleClose)
         .onDisappear { handleClose() }
         .onDraftDeleted(id: draftID, isEnabled: isResumedDraft) {
             guard !didFinishLogging else { return }

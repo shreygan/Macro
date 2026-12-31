@@ -490,7 +490,7 @@ struct LogImportReviewView: View {
                 servingSize: template.quantity > 0 ? template.quantity : 1,
                 servingUnit: resolver.unit(template.unit, plural: nil),
                 servingWeightUnit: "g",
-                isAIEstimated: false,
+                isAIEstimated: template.isAIEstimated,
                 calories: template.calories,
                 protein: template.protein,
                 carbs: template.carbs,
@@ -526,6 +526,14 @@ struct LogImportReviewView: View {
                     source: component.source,
                     in: library
                 )
+                if ingredient.ingredientItem == nil, let hydration = component.hydration {
+                    ingredient.baseDrink = DrinkAmounts(
+                        volumeML: hydration.volumeML,
+                        hydrationML: hydration.hydrationML,
+                        caffeineMg: hydration.caffeineMg,
+                        alcoholGrams: hydration.alcoholGrams
+                    )
+                }
                 ingredient.parentRecipe = recipe
                 modelContext.insert(ingredient)
             }
@@ -617,6 +625,11 @@ struct LogImportReviewView: View {
         log.fat = draft.fat
         log.fiber = draft.fiber
         log.isManualOverride = draft.isManualOverride
+        log.isAIEstimated = draft.isAIEstimated
+        log.aiDescription = draft.aiDescription
+        log.aiAssumptions = draft.aiAssumptions
+        log.aiOriginal = draft.aiOriginal
+        log.isHiddenFromRecents = draft.isHiddenFromRecents
         log.logNote = draft.note
         log.displayOrder = draft.displayOrder
         log.isHydrationLog = draft.hydration?.isHydrationLog ?? false

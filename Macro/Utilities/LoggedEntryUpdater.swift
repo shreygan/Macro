@@ -2,7 +2,7 @@
 //  LoggedEntryUpdater.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/6/26.
+//  Created by Shrey Gangwar on 2026-10-06.
 //
 
 import Foundation
@@ -384,6 +384,14 @@ enum LoggedEntryUpdater {
             )
         else { return }
 
+        var oldItems = oldChildren.map {
+            (
+                foodID: $0.originalFoodItem?.id,
+                name: $0.name,
+                isAIEstimated: $0.isAIEstimated,
+                aiOriginalData: $0.aiOriginalData
+            )
+        }
         log.childEntries = []
         var newChildren: [LoggedEntry] = []
         for child in oldChildren {
@@ -426,6 +434,17 @@ enum LoggedEntryUpdater {
                 fiber: ingredient.baseFiber * ingredientMultiplier,
                 displayOrder: index
             )
+            if let drink = ingredient.baseDrink, ingredientMultiplier.isFinite {
+                child.drinkAmounts = drink.scaled(by: ingredientMultiplier)
+            }
+            let foodID = ingredient.ingredientItem?.id
+            if let index = oldItems.firstIndex(where: {
+                $0.foodID == foodID && (foodID != nil || $0.name == ingredient.name)
+            }) {
+                let old = oldItems.remove(at: index)
+                child.isAIEstimated = old.isAIEstimated
+                child.aiOriginalData = old.aiOriginalData
+            }
             context.insert(child)
             newChildren.append(child)
 

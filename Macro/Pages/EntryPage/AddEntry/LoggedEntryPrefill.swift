@@ -2,10 +2,11 @@
 //  LoggedEntryPrefill.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
+import SwiftData
 
 extension LoggedEntry {
     var sortedComponents: [LoggedEntry] {
@@ -14,7 +15,7 @@ extension LoggedEntry {
 
     var libraryEntryType: EntryType {
         switch entryType {
-        case .recipe: sortedComponents.isEmpty ? .food : .recipe
+        case .recipe: sortedComponents.isEmpty || isManualOverride ? .food : .recipe
         case .some(let type): type
         case .none: .food
         }
@@ -22,6 +23,10 @@ extension LoggedEntry {
 
     private var isLoggedByWeight: Bool {
         ["g", "ml"].contains(loggedUnit)
+    }
+
+    var portionCount: Double {
+        isLoggedByWeight || loggedQuantity <= 0 ? 1 : loggedQuantity
     }
 
     private var prefillServing: (size: String, unit: String, weight: String, weightUnit: String) {
@@ -36,9 +41,21 @@ extension LoggedEntry {
         )
     }
 
-    var addEntryPrefill: AddEntryDraftState {
+    func link(toLibrary food: FoodItem, in context: ModelContext) {
+        if food.type != .recipe, !sortedComponents.isEmpty {
+            for child in sortedComponents {
+                context.delete(child)
+            }
+            childEntries = []
+            isManualOverride = false
+            entryType = .food
+        }
+        originalFoodItem = food
+    }
+
+    func addEntryPrefill(unit: VolumeUnit) -> AddEntryDraftState {
         let serving = prefillServing
-        return AddEntryDraftState(
+        var state = AddEntryDraftState(
             name: name,
             source: source?.source ?? "",
             category: category?.category ?? "",
@@ -47,7 +64,7 @@ extension LoggedEntry {
             servingSizeUnit: serving.unit,
             servingWeight: serving.weight,
             servingWeightUnit: serving.weightUnit,
-            isAIEstimated: false,
+            isAIEstimated: isAIEstimated,
             macros: DraftMacroValues(
                 calories: EntryHelper.format(calories),
                 protein: EntryHelper.format(protein),
@@ -59,15 +76,45 @@ extension LoggedEntry {
             customServingSize: "1",
             stickyNote: ""
         )
+        if isAIEstimated {
+            state.aiDescription = aiDescription
+            let assumptions = FoodItem.assumptionLines(aiAssumptions)
+            state.aiAssumptions = assumptions.isEmpty ? nil : assumptions
+        }
+        if libraryEntryType == .drink, volumeML > 0 {
+            state.drink = drinkFormPrefill(unit: unit)
+        }
+        return state
+    }
+
+    private func drinkFormPrefill(unit: VolumeUnit) -> DrinkFormState {
+        var form = DrinkFormState(unit: unit)
+        form.volume = DrinkFormState.text(forML: volumeML, unit: unit)
+        form.exactVolumeML = volumeML
+        if calories > 0 || protein > 0 || carbs > 0 || fat > 0 || fiber > 0 {
+            form.details.append(.nutrition)
+        }
+        if caffeineMg > 0 {
+            form.details.append(.caffeine)
+            form.caffeine = EntryHelper.format(caffeineMg.rounded())
+        }
+        if let abv = drinkAmounts.abv {
+            form.details.append(.alcohol)
+            form.abv = EntryHelper.formatMacroField(abv)
+            form.isCustomABV = AlcoholStrength.matching(abv) == nil
+        }
+        form.hydrationPercent = EntryHelper.format((hydrationML / volumeML * 100).rounded())
+        return form
     }
 
     var addRecipePrefill: AddRecipePrefill {
         let serving = prefillServing
+        let portion = portionCount
         let state = AddRecipeDraftState(
             name: name,
             source: source?.source ?? "",
             category: category?.category ?? "",
-            servingSize: serving.size,
+            servingSize: isLoggedByWeight ? serving.size : "1",
             servingSizeUnit: serving.unit,
             servingWeight: "",
             servingWeightUnit: serving.weightUnit,
@@ -82,23 +129,32 @@ extension LoggedEntry {
                 return DraftRecipeIngredient(
                     logIngredient: LogRecipeIngredient(
                         loggedEntry: child,
-                        recipeMultiplier: 1
+                        recipeMultiplier: portion
                     )
                 )
             }
             var ingredient = DraftRecipeIngredient(item: item)
-            ingredient.quantity = EntryHelper.format(child.loggedQuantity)
+            ingredient.quantity = EntryHelper.format(child.loggedQuantity / portion)
             ingredient.unit = child.loggedUnit
             return ingredient
         }
 
-        return AddRecipePrefill(state: state, ingredients: ingredients)
+        return AddRecipePrefill(
+            state: state,
+            ingredients: ingredients,
+            isAIEstimated: isAIEstimated,
+            aiDescription: isAIEstimated ? aiDescription : nil,
+            aiAssumptions: isAIEstimated ? FoodItem.assumptionLines(aiAssumptions) : []
+        )
     }
 }
 
 struct AddRecipePrefill {
     var state: AddRecipeDraftState
     var ingredients: [DraftRecipeIngredient]
+    var isAIEstimated = false
+    var aiDescription: String? = nil
+    var aiAssumptions: [String] = []
 
     static func named(_ name: String, source: String = "") -> AddRecipePrefill {
         var state = AddRecipeDraftState.empty

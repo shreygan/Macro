@@ -22,6 +22,7 @@ struct PhotoViewer: View {
     let items: [PhotoViewerItem]
     @Binding var selection: PersistentIdentifier?
     var currentEntryID: UUID? = nil
+    var allowsEditing = true
 
     @State private var isChromeHidden = false
     @State private var logToShow: LoggedEntry?
@@ -141,7 +142,9 @@ struct PhotoViewer: View {
                     LoggedEntryDetailView(
                         entry: entry,
                         isPushedView: false,
+                        allowsEditing: allowsEditing,
                         showsActionsAndLinks: false,
+                        showsLibraryLink: false,
                         onRemovePhotos: { closesAfterLog = true }
                     )
                 }

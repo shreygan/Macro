@@ -9,6 +9,37 @@ import PhotosUI
 import SwiftData
 import SwiftUI
 
+struct LogPortionPrefill {
+    var quantity: Double
+    var unit: String
+    var servings: Double
+    var timestamp: Date
+    var location: LocationSelection
+    var note: String
+    var photos: [LoggedPhoto]
+}
+
+struct LogSharedFields {
+    var timestamp: Date
+    var location: LocationSelection
+    var note: String
+    var photos: [LoggedPhoto]
+    var state: Data? = nil
+}
+
+struct LogEntryFlow {
+    var parentDraftID: UUID
+    var savedState: Data? = nil
+    var subtitle: String? = nil
+    var onLogged: () -> Void
+    var onLeave: (LogSharedFields, LeaveKind) -> Void
+    var onAutosave: (LogSharedFields) -> Void
+
+    func restoredState<State: Decodable>(_ type: State.Type) -> State? {
+        savedState.flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+}
+
 struct LogEntryView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.rootDismiss) var rootDismiss
@@ -103,6 +134,8 @@ struct LogEntryView: View {
 
     @State private var draftID: UUID
     private let isResumedDraft: Bool
+    private let flow: LogEntryFlow?
+    private let flowServings: Double?
     @State private var didFinishLogging = false
     @State private var savePrompt: SavePromptStep?
 
@@ -189,6 +222,13 @@ struct LogEntryView: View {
             return (chosenVolumeML, VolumeUnit.milliliters.rawValue)
         }
         return (unit.milliliters(from: quantity), VolumeUnit.milliliters.rawValue)
+    }
+
+    private var flowSubtitle: String {
+        guard let subtitle = flow?.subtitle, let flowServings, flowServings > 0,
+            abs(activeMultiplier - flowServings) / flowServings < 0.005
+        else { return "" }
+        return subtitle
     }
 
     private var activeMultiplier: Double {
@@ -423,15 +463,7 @@ struct LogEntryView: View {
     }
 
     private func attemptSave() {
-        let values = MacroSanityCheck.Values(
-            calories: calorie,
-            protein: protein,
-            carbs: carbs,
-            fat: fat,
-            fiber: fiber,
-            weight: food.servingWeight.map { $0 * activeMultiplier },
-            weightUnit: food.servingWeightUnit
-        )
+        let values = enteredValues
         let matchesPrevious = values.hasSameMacros(as: previousMacros)
         let isUntouched =
             matchesPrevious
@@ -456,6 +488,22 @@ struct LogEntryView: View {
         } else {
             saveEntry()
         }
+    }
+
+    private var enteredValues: MacroSanityCheck.Values {
+        MacroSanityCheck.Values(
+            calories: calorie,
+            protein: protein,
+            carbs: carbs,
+            fat: fat,
+            fiber: fiber,
+            weight: food.servingWeight.map { $0 * activeMultiplier },
+            weightUnit: food.servingWeightUnit
+        )
+    }
+
+    private var hasTypedMacros: Bool {
+        manualOverrideToggle && !enteredValues.hasSameMacros(as: .init(food, multiplier: activeMultiplier))
     }
 
     private func saveEntry() {
@@ -567,7 +615,9 @@ struct LogEntryView: View {
             logNote: resolvedNote
         )
 
-        let draft = DraftStore.fetch(id: draftID, in: modelContext)
+        let draft =
+            DraftStore.fetch(id: draftID, in: modelContext)
+            ?? flow.flatMap { DraftStore.fetch(id: $0.parentDraftID, in: modelContext) }
         let draftRecord = draft.map(MacroBackup.draftRecord)
         newLog.photos = EntryHelper.applyPhotos(
             selectedPhotos,
@@ -580,6 +630,7 @@ struct LogEntryView: View {
         RecentLocationStore.record(location, in: modelContext)
 
         if saveOption == .updateOriginal || saveOption == .saveAsNew {
+            let staysAIEstimated = food.isAIEstimated && !hasTypedMacros
             let safeMultiplier = activeMultiplier > 0 ? activeMultiplier : 1.0
             let baseCal =
                 manualOverrideToggle
@@ -601,6 +652,8 @@ struct LogEntryView: View {
                 food.source = resolvedSource
                 food.category = resolvedCategory
                 food.foodGroup = resolvedFoodGroup
+                food.isAIEstimated = staysAIEstimated
+                food.setAIDetails(description: food.aiDescription, assumptions: food.aiAssumptionLines)
 
                 if manualOverrideToggle {
                     food.calories = baseCal
@@ -622,7 +675,7 @@ struct LogEntryView: View {
                     servingUnit: food.servingUnit,
                     servingWeight: food.servingWeight,
                     servingWeightUnit: food.servingWeightUnit,
-                    isAIEstimated: false,
+                    isAIEstimated: staysAIEstimated,
                     calories: baseCal,
                     protein: basePro,
                     carbs: baseCarb,
@@ -633,6 +686,7 @@ struct LogEntryView: View {
                     defaultLocation: food.defaultLocation,
                     stickyNote: pinnedNote.map { Note(text: $0) }
                 )
+                newFood.setAIDetails(description: food.aiDescription, assumptions: food.aiAssumptionLines)
                 modelContext.insert(newFood)
                 if isDrink {
                     var drinkForm = DrinkFormState(food: food, unit: .milliliters)
@@ -668,10 +722,14 @@ struct LogEntryView: View {
         }
 
         DraftStore.delete(id: draftID, in: modelContext, save: false)
+        if let flow {
+            DraftStore.delete(id: flow.parentDraftID, in: modelContext, save: false)
+        }
 
         do {
             try modelContext.save()
             didFinishLogging = true
+            flow?.onLogged()
             QuickLogger.finishLocation(
                 of: newLog,
                 awaitingCurrent: locationSelection.isCurrent && location == nil,
@@ -688,7 +746,6 @@ struct LogEntryView: View {
                             createdListItems: createdListItems,
                             draft: draftRecord
                         ),
-                        title: loggedTitle(for: newLog),
                         in: modelContext,
                         presenter: toastCenter
                     )
@@ -707,16 +764,6 @@ struct LogEntryView: View {
             modelContext.rollback()
             savePrompt = nil
         }
-    }
-
-    private func loggedTitle(for entry: LoggedEntry) -> String {
-        guard isDrink else { return String(localized: "\(food.type.rawValue.capitalized) Logged") }
-        let dayStartMinutes = users.first?.dayStartMinutes ?? 0
-        let calendar = Calendar.current
-        return HydrationLogger.loggedTitle(
-            forDay: calendar.logicalDay(for: entry.timestamp, dayStartMinutes: dayStartMinutes),
-            logicalToday: calendar.logicalDay(for: .now, dayStartMinutes: dayStartMinutes)
-        )
     }
 
     private var draftState: LogEntryDraftState {
@@ -761,6 +808,7 @@ struct LogEntryView: View {
 
     @discardableResult
     private func saveDraft() -> Bool {
+        guard !isResumedDraft || DraftStore.exists(id: draftID, in: modelContext) else { return false }
         do {
             let draft = try DraftStore.upsert(
                 id: draftID,
@@ -783,35 +831,34 @@ struct LogEntryView: View {
 
     private func finishLoadingDraftPhotos() {
         guard isLoadingPhotos else { return }
-
-        let id = draftID
-        let items = pickerItems
-        let loadedPhotos = selectedPhotos
-        let cameraCapture = pendingCameraCapture
-        let context = modelContext
-        let toastCenter = toastCenter
-
-        Task {
-            guard
-                let photos = await PhotoPickerCard.loadPhotos(
-                    for: items,
-                    keeping: loadedPhotos,
-                    adding: cameraCapture
-                )
-            else { return }
-
-            do {
-                try DraftStore.replacePhotos(ofDraft: id, with: photos, in: context)
-            } catch {
-                toastCenter?.show(.failure(String(localized: "Couldn't Save Draft Photos")))
-            }
-        }
+        DraftStore.finishLoadingPhotos(
+            ofDraft: draftID,
+            items: pickerItems,
+            cameraCapture: pendingCameraCapture,
+            keeping: selectedPhotos,
+            in: modelContext,
+            toastCenter: toastCenter
+        )
     }
 
-    private func handleClose() {
+    private var sharedFields: LogSharedFields {
+        LogSharedFields(
+            timestamp: combineDateAndTime(date: date, time: time),
+            location: locationSelection,
+            note: newNote,
+            photos: selectedPhotos,
+            state: try? JSONEncoder().encode(draftState)
+        )
+    }
+
+    private func handleClose(_ kind: LeaveKind = .back) {
         guard !didFinishLogging, !isPhotoCoverShown else { return }
         didFinishLogging = true
 
+        if let flow {
+            flow.onLeave(sharedFields, kind)
+            return
+        }
         if isResumedDraft {
             if saveDraft() { finishLoadingDraftPhotos() }
         } else {
@@ -847,7 +894,9 @@ struct LogEntryView: View {
     }
 
     private func autoSaveDraft() {
-        if isResumedDraft || hasDraftChanges {
+        if let flow {
+            flow.onAutosave(sharedFields)
+        } else if isResumedDraft || hasDraftChanges {
             saveDraft()
         } else {
             DraftStore.delete(id: draftID, in: modelContext)
@@ -859,10 +908,14 @@ struct LogEntryView: View {
         previousEntry: LoggedEntry? = nil,
         draft: EntryDraft? = nil,
         isPushedView: Bool = false,
-        drinkPrefill: DrinkLogPrefill? = nil
+        drinkPrefill: DrinkLogPrefill? = nil,
+        prefill: LogPortionPrefill? = nil,
+        flow: LogEntryFlow? = nil
     ) {
         self.food = food
         self.isPushedView = isPushedView
+        self.flow = flow
+        self.flowServings = flow == nil ? nil : prefill?.servings
         self.isAddingDetails = drinkPrefill != nil
 
         _name = State(initialValue: previousEntry?.name ?? food.name)
@@ -1011,10 +1064,40 @@ struct LogEntryView: View {
             _pendingSizes = State(initialValue: drinkPrefill.pendingSizes)
         }
 
+        if let prefill {
+            let volumeML =
+                food.type == .drink && food.servingWeightUnit == VolumeUnit.milliliters.rawValue
+                ? food.servingWeight.map { $0 * prefill.servings } : nil
+            _portionQuantity = State(initialValue: EntryHelper.format(volumeML ?? prefill.quantity))
+            _portionUnitSelection = State(
+                initialValue: volumeML != nil ? VolumeUnit.milliliters.rawValue : prefill.unit
+            )
+            let prefillCalorie = EntryHelper.scale(calStr, by: prefill.servings)
+            let prefillProtein = EntryHelper.scale(proStr, by: prefill.servings)
+            let prefillCarbs = EntryHelper.scale(carbStr, by: prefill.servings)
+            let prefillFat = EntryHelper.scale(fatStr, by: prefill.servings)
+            let prefillFiber = EntryHelper.scale(fibStr, by: prefill.servings)
+            _calorie = State(initialValue: prefillCalorie)
+            _protein = State(initialValue: prefillProtein)
+            _carbs = State(initialValue: prefillCarbs)
+            _fat = State(initialValue: prefillFat)
+            _fiber = State(initialValue: prefillFiber)
+            _calorieDynamic = State(initialValue: prefillCalorie)
+            _proteinDynamic = State(initialValue: prefillProtein)
+            _carbsDynamic = State(initialValue: prefillCarbs)
+            _fatDynamic = State(initialValue: prefillFat)
+            _fiberDynamic = State(initialValue: prefillFiber)
+            _date = State(initialValue: prefill.timestamp)
+            _time = State(initialValue: prefill.timestamp)
+            _locationSelection = State(initialValue: prefill.location)
+            _newNote = State(initialValue: prefill.note)
+            _selectedPhotos = State(initialValue: prefill.photos)
+        }
+
         _draftID = State(initialValue: draft?.id ?? UUID())
         self.isResumedDraft = draft != nil
 
-        if let draft, let state = draft.decodeState(LogEntryDraftState.self) {
+        if let state = draft?.decodeState(LogEntryDraftState.self) ?? flow?.restoredState(LogEntryDraftState.self) {
             _name = State(initialValue: state.name)
             _sourceSelection = State(initialValue: state.sourceSelection)
             _categorySelection = State(initialValue: state.categorySelection)
@@ -1095,7 +1178,7 @@ struct LogEntryView: View {
             _newNote = State(initialValue: state.notes.newNote)
 
             _selectedPhotos = State(
-                initialValue: EntryHelper.loggedPhotos(from: draft.photos)
+                initialValue: draft.map { EntryHelper.loggedPhotos(from: $0.photos) } ?? prefill?.photos ?? []
             )
 
             _saveOption = State(
@@ -1403,6 +1486,7 @@ struct LogEntryView: View {
                 isAddingDetails
                     ? "Add Details" : isDrink ? "Log Drink" : food.type == .food ? "Log Food" : "Log Ingredient"
             )
+            .navigationSubtitle(saveOption.subtitle.isEmpty ? flowSubtitle : saveOption.subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !isPushedView {
@@ -1418,20 +1502,11 @@ struct LogEntryView: View {
 
                 ToolbarItemGroup(placement: .automatic) {
                     Menu {
-                        ForEach(LogSaveOption.allCases) { option in
-                            Button {
-                                saveOption = option
-                            } label: {
-                                if saveOption == option {
-                                    Label(
-                                        option.rawValue,
-                                        systemImage: "checkmark"
-                                    )
-                                } else {
-                                    Text(option.rawValue)
-                                }
+                        Section {
+                            ForEach(LogSaveOption.allCases) { option in
+                                Toggle(option.rawValue, isOn: $saveOption.selects(option))
+                                    .disabled(!isEdited && option != .logOnly)
                             }
-                            .disabled(!isEdited && option != .logOnly)
                         }
 
                         if hasChangedFromOriginal {
@@ -1676,7 +1751,7 @@ struct LogEntryView: View {
                 initialDraftState?.notes.stickyNote = stickyNote
                 initialDraftState?.notes.pinnedBase = stickyNote
             }
-            .onLeave { handleClose() }
+            .onLeave(withKind: handleClose)
             .onDisappear { handleClose() }
             .onDraftDeleted(id: draftID, isEnabled: isResumedDraft) {
                 guard !didFinishLogging else { return }

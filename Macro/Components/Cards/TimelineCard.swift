@@ -51,7 +51,7 @@ private enum TimelineItem: Identifiable {
             let category: String
             let location: EntryLocation?
             switch draft.kind {
-            case .logFood:
+            case .logFood, .quickLog:
                 guard let state = draft.decodeState(LogEntryDraftState.self)
                 else { return (nil, nil) }
                 category = state.categorySelection
@@ -110,9 +110,12 @@ struct TimelineCard<MenuContent: View>: View {
 
         let logFood = DraftKind.logFood.rawValue
         let logRecipe = DraftKind.logRecipe.rawValue
+        let quickLog = DraftKind.quickLog.rawValue
+        let aiEstimate = DraftKind.aiEstimate.rawValue
         let distantPast = Date.distantPast
         let draftPredicate = #Predicate<EntryDraft> { draft in
-            (draft.kindRawValue == logFood || draft.kindRawValue == logRecipe)
+            (draft.kindRawValue == logFood || draft.kindRawValue == logRecipe
+                || draft.kindRawValue == quickLog || draft.kindRawValue == aiEstimate)
                 && (draft.timestamp ?? distantPast) >= startOfDay
                 && (draft.timestamp ?? distantPast) < endOfDay
         }

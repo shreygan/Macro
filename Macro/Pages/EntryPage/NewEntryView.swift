@@ -2,7 +2,7 @@
 //  NewEntryView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -16,6 +16,18 @@ private struct NewFoodRequest: Identifiable, Hashable {
 
 private final class SearchLogStatsCache {
     var stats: [UUID: FoodLogStats]?
+}
+
+private enum RecentItem: Identifiable, Equatable {
+    case food(FoodItem)
+    case log(LoggedEntry)
+
+    var id: UUID {
+        switch self {
+        case .food(let food): food.id
+        case .log(let entry): entry.id
+        }
+    }
 }
 
 struct NewEntryView: View {
@@ -42,13 +54,14 @@ struct NewEntryView: View {
 
     @State private var draftToResume: EntryDraft? = nil
     @State private var showAllDrafts = false
+    @State private var isFinishing = false
 
     private let recentLimit = 10
     private let draftPreviewLimit = 3
 
     private static var recentEntriesDescriptor: FetchDescriptor<LoggedEntry> {
         var descriptor = FetchDescriptor<LoggedEntry>(
-            predicate: #Predicate { $0.parentEntry == nil },
+            predicate: #Predicate { $0.parentEntry == nil && !$0.isHiddenFromRecents },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
         descriptor.fetchLimit = 200
@@ -70,6 +83,10 @@ struct NewEntryView: View {
     @State private var showAddFood = false
     @State private var showAddRecipe = false
     @State private var showAddDrink = false
+    @State private var showQuickLog = false
+    @State private var showLogWithAI = false
+    @State private var entryToQuickLog: LoggedEntry? = nil
+    @State private var entryToAddToLibrary: LoggedEntry? = nil
     @State private var foodToCreate: NewFoodRequest? = nil
     @State private var foodToLog: FoodItem? = nil
     @State private var drinkToLog: FoodItem? = nil
@@ -109,14 +126,25 @@ struct NewEntryView: View {
         return stats
     }
 
-    private var recentFoods: [FoodItem] {
-        var seen = Set<UUID>()
-        var result: [FoodItem] = []
+    private var recentItems: [RecentItem] {
+        let libraryNames = Set(
+            allFoods.filter(\.isInLibrary).map { LibrarylessLogMatcher.nameKey($0.name) }
+        )
+        var seenFoods = Set<UUID>()
+        var seenNames = Set<String>()
+        var result: [RecentItem] = []
         for entry in recentEntries {
-            guard let food = entry.originalFoodItem,
-                seen.insert(food.id).inserted
-            else { continue }
-            result.append(food)
+            if let food = entry.originalFoodItem {
+                guard seenFoods.insert(food.id).inserted else { continue }
+                result.append(.food(food))
+            } else {
+                let key = LibrarylessLogMatcher.nameKey(entry.name)
+                guard EntryActions.canQuickLogAgain(entry),
+                    !libraryNames.contains(key),
+                    seenNames.insert(key).inserted
+                else { continue }
+                result.append(.log(entry))
+            }
             if result.count == recentLimit { break }
         }
         return result
@@ -168,6 +196,7 @@ struct NewEntryView: View {
     }
 
     private func finishLogging() {
+        isFinishing = true
         dismiss()
         onFinishLogging?()
     }
@@ -211,6 +240,110 @@ struct NewEntryView: View {
                 food.favoriteEntry != nil
             }
         )
+    }
+
+    private func recentLogRow(for entry: LoggedEntry) -> some View {
+        MealRow(
+            name: entry.name,
+            source: entry.source?.source ?? "",
+            isCustomDefaultServing: false,
+            customServingSize: "",
+            servingSize: EntryHelper.format(entry.loggedQuantity),
+            servingSizeUnit: entry.loggedUnit,
+            servingWeight: "",
+            servingWeightUnit: "",
+            servingUnits: portionUnitOptions,
+            calorie: String(entry.calories),
+            protein: String(entry.protein),
+            carbs: String(entry.carbs),
+            fat: String(entry.fat),
+            fiber: String(entry.fiber),
+            icon: entry.entryType?.appSymbol,
+            action: { entryToQuickLog = entry }
+        )
+        .drink(DrinkRowInfo(entry: entry))
+        .contextMenu {
+            Button {
+                entryToQuickLog = entry
+            } label: {
+                Label("Log Again", systemImage: "plus.square.on.square")
+            }
+
+            Button {
+                entryToAddToLibrary = entry
+            } label: {
+                Label("Add to Library", systemImage: "plus.square.dashed")
+            }
+
+            Button {
+                removeFromRecents(.log(entry))
+            } label: {
+                Label("Remove from Recents", systemImage: "clock.badge.xmark")
+            }
+        }
+    }
+
+    private func removeFromRecents(_ item: RecentItem) {
+        switch item {
+        case .food(let food):
+            EntryActions.removeFromRecents(food, in: modelContext, toastCenter: toastCenter)
+        case .log(let entry):
+            EntryActions.removeFromRecents(entry, in: modelContext, toastCenter: toastCenter)
+        }
+    }
+
+    private func recentList(_ items: [RecentItem]) -> some View {
+        EntryList(
+            items: items,
+            allowSwipeActions: true,
+            showCard: false,
+            rowContent: { item in
+                switch item {
+                case .food(let food):
+                    foodRow(for: food)
+                        .contextMenu {
+                            FoodActionMenuItems(
+                                food: food,
+                                onLog: { log(food) },
+                                onEdit: { foodToEdit = food },
+                                onRemoveFromRecents: { removeFromRecents(item) },
+                                onDelete: { confirmDelete(food) }
+                            )
+                        }
+                case .log(let entry):
+                    recentLogRow(for: entry)
+                }
+            },
+            onEdit: { item in
+                if case .food(let food) = item { foodToEdit = food }
+            },
+            onFavorite: { item in
+                if case .food(let food) = item {
+                    EntryActions.toggleFavorite(food, in: modelContext, toastCenter: toastCenter)
+                }
+            },
+            isFavorited: { item in
+                if case .food(let food) = item { return food.favoriteEntry != nil }
+                return false
+            },
+            onRemove: removeFromRecents,
+            allowsLibraryActions: { item in
+                if case .food = item { return true }
+                return false
+            }
+        )
+    }
+
+    private func link(_ entry: LoggedEntry, to food: FoodItem) {
+        entry.link(toLibrary: food, in: modelContext)
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            toastCenter?.show(
+                .failure(String(localized: "Couldn't Link to Library"), message: food.name)
+            )
+        }
     }
 
     private func discardIfUnused(_ food: FoodItem) {
@@ -284,29 +417,12 @@ struct NewEntryView: View {
         )
     }
 
-    @ViewBuilder
-    private func resumedDraftView(_ draft: EntryDraft) -> some View {
-        if draft.isAvailable {
-            switch draft.kind {
-            case .logFood, .logRecipe:
-                if let food = draft.foodItem {
-                    if draft.kind == .logRecipe {
-                        LogRecipeView(recipe: food, draft: draft, isPushedView: true)
-                    } else {
-                        LogEntryView(food: food, draft: draft, isPushedView: true)
-                    }
-                }
-            case .addRecipe:
-                AddRecipeView(offersLogNow: true, isPushedView: true, draft: draft)
-            case .addFood, nil:
-                AddEntryView(
-                    entryType: draft.entryType ?? .food,
-                    isPushedView: true,
-                    offersLogNow: true,
-                    draft: draft
-                )
-            }
-        }
+    private var showsAIFeatures: Bool {
+        NutritionEstimator.shared.showsAIFeatures
+    }
+
+    private var logWithAIRow: LogWithAIRow {
+        LogWithAIRow { showLogWithAI = true }
     }
 
     private func emptyText(_ text: LocalizedStringKey) -> some View {
@@ -348,7 +464,7 @@ struct NewEntryView: View {
 
     var body: some View {
         let favoritedFoods = favoriteEntries.compactMap { $0.foodItem }
-        let recentFoods = recentFoods
+        let recentItems = recentItems
         let searchResults = isSearching ? searchResults : []
         let builtInResults = isSearching ? builtInResults : []
         let showsNoResults = isSearching && searchResults.isEmpty && builtInResults.isEmpty
@@ -381,7 +497,7 @@ struct NewEntryView: View {
                                     ButtonRow(
                                         icon: .appSymbol(.recipe),
                                         title: "Add Recipe",
-                                        bottomPadding: tracksHydration ? 2 : 16
+                                        bottomPadding: 2
                                     ) {
                                         showAddRecipe = true
                                     }
@@ -390,9 +506,22 @@ struct NewEntryView: View {
                                         ButtonRow(
                                             icon: .appSymbol(.drink),
                                             title: "Add Drink",
+                                            bottomPadding: 2
                                         ) {
                                             showAddDrink = true
                                         }
+                                    }
+
+                                    ButtonRow(
+                                        icon: .customSymbol("square.and.pencil"),
+                                        title: "Quick Log",
+                                        bottomPadding: showsAIFeatures ? 2 : 16
+                                    ) {
+                                        showQuickLog = true
+                                    }
+
+                                    if showsAIFeatures {
+                                        logWithAIRow
                                     }
                                 }
                                 .padding([.leading, .trailing])
@@ -447,17 +576,17 @@ struct NewEntryView: View {
 
                                 if !allFoods.isEmpty {
                                     Card("Recents", titleBottomPadding: -4) {
-                                        if recentFoods.isEmpty {
+                                        if recentItems.isEmpty {
                                             emptyText(
                                                 "Recently logged items will appear here."
                                             )
                                         } else {
-                                            foodList(recentFoods)
+                                            recentList(recentItems)
                                                 .transition(.opacity)
                                         }
 
                                         if let onBrowseLibrary {
-                                            if !recentFoods.isEmpty {
+                                            if !recentItems.isEmpty {
                                                 Divider()
                                                     .padding(.horizontal, 16)
                                                     .transition(.opacity)
@@ -468,7 +597,7 @@ struct NewEntryView: View {
                                                     "book.pages"
                                                 ),
                                                 title: "Browse Library",
-                                                topPadding: recentFoods.isEmpty
+                                                topPadding: recentItems.isEmpty
                                                     ? 0 : 8
                                             ) {
                                                 dismiss()
@@ -517,7 +646,7 @@ struct NewEntryView: View {
                     )
                     .animation(
                         .easeInOut(duration: 0.25),
-                        value: recentFoods.isEmpty
+                        value: recentItems.isEmpty
                     )
                     .animation(
                         .easeInOut(duration: 0.25),
@@ -529,7 +658,7 @@ struct NewEntryView: View {
                     )
                     .animation(
                         .spring(response: 0.4, dampingFraction: 0.8),
-                        value: recentFoods
+                        value: recentItems
                     )
                     .animation(
                         .spring(response: 0.4, dampingFraction: 0.8),
@@ -558,58 +687,25 @@ struct NewEntryView: View {
                         searchLogStats.stats = nil
                     }
                 }
-                .navigationDestination(isPresented: $showAllDrafts) {
-                    DraftListView(
-                        onResume: { draftToResume = $0 },
-                        onDelete: { deleteDraft($0) }
+                .modifier(
+                    NewEntryDestinations(
+                        showAllDrafts: $showAllDrafts,
+                        showAddIngredient: $showAddIngredient,
+                        showAddFood: $showAddFood,
+                        foodToCreate: $foodToCreate,
+                        showAddDrink: $showAddDrink,
+                        showAddRecipe: $showAddRecipe,
+                        showQuickLog: $showQuickLog,
+                        showLogWithAI: $showLogWithAI,
+                        entryToQuickLog: $entryToQuickLog,
+                        foodToLog: $foodToLog,
+                        recipeToLog: $recipeToLog,
+                        draftToResume: $draftToResume,
+                        isFinishing: isFinishing,
+                        onDeleteDraft: deleteDraft,
+                        onDiscardIfUnused: discardIfUnused
                     )
-                }
-                .navigationDestination(isPresented: $showAddIngredient) {
-                    AddEntryView(
-                        entryType: .ingredient,
-                        isPushedView: true,
-                        offersLogNow: true
-                    )
-                }
-                .navigationDestination(isPresented: $showAddFood) {
-                    AddEntryView(
-                        entryType: .food,
-                        isPushedView: true,
-                        offersLogNow: true
-                    )
-                }
-                .navigationDestination(item: $foodToCreate) { request in
-                    AddEntryView(
-                        entryType: .food,
-                        isPushedView: true,
-                        offersLogNow: true,
-                        prefill: .named(request.name, source: request.source)
-                    )
-                }
-                .navigationDestination(isPresented: $showAddDrink) {
-                    AddEntryView(
-                        entryType: .drink,
-                        isPushedView: true,
-                        offersLogNow: true
-                    )
-                }
-                .navigationDestination(isPresented: $showAddRecipe) {
-                    AddRecipeView(offersLogNow: true, isPushedView: true)
-                }
-                .navigationDestination(item: $foodToLog) { food in
-                    LogEntryView(food: food, isPushedView: true)
-                }
-                .onChange(of: foodToLog) { oldFood, newFood in
-                    if newFood == nil, let oldFood {
-                        discardIfUnused(oldFood)
-                    }
-                }
-                .navigationDestination(item: $recipeToLog) { recipe in
-                    LogRecipeView(recipe: recipe, isPushedView: true)
-                }
-                .navigationDestination(item: $draftToResume) { draft in
-                    resumedDraftView(draft)
-                }
+                )
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
@@ -626,43 +722,227 @@ struct NewEntryView: View {
                         .transition(.opacity)
                 }
             }
+            .withGlobalSwipeDismissal()
             .animation(.easeInOut(duration: 0.25), value: showsNoResults)
         }
         .environment(\.rootDismiss, { finishLogging() })
         .onDisappear(perform: discardStoredBuiltIns)
-        .sheet(item: $drinkToLog) { drink in
-            let dayStartMinutes = users.first?.dayStartMinutes ?? 0
-            let today = Calendar.current.logicalDay(for: .now, dayStartMinutes: dayStartMinutes)
-            LogDrinkSheet(
-                day: today,
-                dayStartMinutes: dayStartMinutes,
-                logicalToday: today,
-                drink: drink,
-                focusesAmount: false,
-                onLogged: finishLogging
+        .modifier(
+            NewEntrySheets(
+                drinkToLog: $drinkToLog,
+                showReorderFavoritesSheet: $showReorderFavoritesSheet,
+                entryToAddToLibrary: $entryToAddToLibrary,
+                foodToEdit: $foodToEdit,
+                foodToDelete: $foodToDelete,
+                dayStartMinutes: users.first?.dayStartMinutes ?? 0,
+                onLogged: finishLogging,
+                onLink: link,
+                onDiscardIfUnused: discardIfUnused
+            )
+        )
+    }
+}
+
+private struct NewEntryDestinations: ViewModifier {
+    @Binding var showAllDrafts: Bool
+    @Binding var showAddIngredient: Bool
+    @Binding var showAddFood: Bool
+    @Binding var foodToCreate: NewFoodRequest?
+    @Binding var showAddDrink: Bool
+    @Binding var showAddRecipe: Bool
+    @Binding var showQuickLog: Bool
+    @Binding var showLogWithAI: Bool
+    @Binding var entryToQuickLog: LoggedEntry?
+    @Binding var foodToLog: FoodItem?
+    @Binding var recipeToLog: FoodItem?
+    @Binding var draftToResume: EntryDraft?
+    var isFinishing: Bool
+    var onDeleteDraft: (EntryDraft) -> Void
+    var onDiscardIfUnused: (FoodItem) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(isPresented: $showAllDrafts) {
+                DraftListView(
+                    onResume: { draftToResume = $0 },
+                    onDelete: { onDeleteDraft($0) }
+                )
+            }
+            .navigationDestination(isPresented: $showAddIngredient) {
+                AddEntryView(entryType: .ingredient, isPushedView: true, offersLogNow: true)
+            }
+            .navigationDestination(isPresented: $showAddFood) {
+                AddEntryView(entryType: .food, isPushedView: true, offersLogNow: true)
+            }
+            .navigationDestination(item: $foodToCreate) { request in
+                AddEntryView(
+                    entryType: .food,
+                    isPushedView: true,
+                    offersLogNow: true,
+                    prefill: .named(request.name, source: request.source)
+                )
+            }
+            .navigationDestination(isPresented: $showAddDrink) {
+                AddEntryView(entryType: .drink, isPushedView: true, offersLogNow: true)
+            }
+            .navigationDestination(isPresented: $showAddRecipe) {
+                AddRecipeView(offersLogNow: true, isPushedView: true)
+            }
+            .navigationDestination(isPresented: $showQuickLog) {
+                QuickLogView(isPushedView: true)
+            }
+            .navigationDestination(isPresented: $showLogWithAI) {
+                LogWithAIView(isPushedView: true)
+            }
+            .navigationDestination(item: $entryToQuickLog) { entry in
+                QuickLogView(previousEntry: entry, isPushedView: true)
+            }
+            .navigationDestination(item: $foodToLog) { food in
+                LogEntryView(food: food, isPushedView: true)
+            }
+            .onChange(of: foodToLog) { oldFood, newFood in
+                if newFood == nil, let oldFood {
+                    onDiscardIfUnused(oldFood)
+                }
+            }
+            .navigationDestination(item: $recipeToLog) { recipe in
+                LogRecipeView(recipe: recipe, isPushedView: true)
+            }
+            .navigationDestination(item: $draftToResume) { draft in
+                ResumedDraftView(draft: draft) {
+                    guard !isFinishing else { return }
+                    draftToResume = nil
+                }
+            }
+    }
+}
+
+private struct ResumedDraftView: View {
+    let draft: EntryDraft
+    var onUnavailable: () -> Void
+
+    var body: some View {
+        if draft.isAvailable {
+            switch draft.kind {
+            case .logFood, .logRecipe:
+                if let food = draft.foodItem {
+                    if draft.kind == .logRecipe {
+                        LogRecipeView(recipe: food, draft: draft, isPushedView: true)
+                    } else {
+                        LogEntryView(food: food, draft: draft, isPushedView: true)
+                    }
+                }
+            case .quickLog:
+                QuickLogView(draft: draft, isPushedView: true)
+            case .aiEstimate:
+                LogWithAIView(draft: draft, isPushedView: true)
+            case .addRecipe:
+                AddRecipeView(offersLogNow: true, isPushedView: true, draft: draft)
+            case .addFood, nil:
+                AddEntryView(
+                    entryType: draft.entryType ?? .food,
+                    isPushedView: true,
+                    offersLogNow: true,
+                    draft: draft
+                )
+            }
+        } else {
+            Color.clear.onAppear(perform: onUnavailable)
+        }
+    }
+}
+
+private struct NewEntrySheets: ViewModifier {
+    @Environment(\.volumeUnit) private var volumeUnit
+
+    @Binding var drinkToLog: FoodItem?
+    @Binding var showReorderFavoritesSheet: Bool
+    @Binding var entryToAddToLibrary: LoggedEntry?
+    @Binding var foodToEdit: FoodItem?
+    @Binding var foodToDelete: FoodItem?
+    var dayStartMinutes: Int
+    var onLogged: () -> Void
+    var onLink: (LoggedEntry, FoodItem) -> Void
+    var onDiscardIfUnused: (FoodItem) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $drinkToLog) { drink in
+                let today = Calendar.current.logicalDay(for: .now, dayStartMinutes: dayStartMinutes)
+                LogDrinkSheet(
+                    day: today,
+                    dayStartMinutes: dayStartMinutes,
+                    logicalToday: today,
+                    drink: drink,
+                    focusesAmount: false,
+                    onLogged: onLogged
+                )
+            }
+            .onChange(of: drinkToLog) { oldDrink, newDrink in
+                if newDrink == nil, let oldDrink {
+                    onDiscardIfUnused(oldDrink)
+                }
+            }
+            .sheet(isPresented: $showReorderFavoritesSheet) {
+                ReorderFavoritesView()
+            }
+            .sheet(item: $entryToAddToLibrary) { entry in
+                Group {
+                    if entry.libraryEntryType == .recipe {
+                        AddRecipeView(
+                            prefill: entry.addRecipePrefill,
+                            onCreate: { food in onLink(entry, food) }
+                        )
+                    } else {
+                        AddEntryView(
+                            entryType: entry.libraryEntryType,
+                            prefill: entry.addEntryPrefill(unit: volumeUnit),
+                            matchingLogsLike: entry,
+                            onCreate: { food in onLink(entry, food) }
+                        )
+                    }
+                }
+                .environment(\.rootDismiss, nil)
+            }
+            .onChange(of: foodToEdit) { oldFood, newFood in
+                if newFood == nil, let oldFood {
+                    onDiscardIfUnused(oldFood)
+                }
+            }
+            .sheet(item: $foodToEdit) { food in
+                if food.type == .recipe {
+                    EditRecipeView(recipe: food)
+                } else {
+                    EditEntryView(foodItem: food)
+                }
+            }
+            .deleteFoodAlert(food: $foodToDelete, hidesKeptLogsFromRecents: true)
+    }
+}
+
+private struct LogWithAIRow: View {
+    var onOpen: () -> Void
+
+    @State private var showsAIOffAlert = false
+
+    var body: some View {
+        if case .unavailable(let reason) = NutritionEstimator.shared.availability(for: .cloud) {
+            ButtonRow(
+                icon: .customSymbol("sparkles"),
+                title: reason,
+                textColor: .secondary
+            ) {
+                showsAIOffAlert = true
+            }
+            .allowsHitTesting(NutritionEstimator.shared.isAppleIntelligenceOff)
+            .appleIntelligenceOffAlert(isPresented: $showsAIOffAlert)
+        } else {
+            ButtonRow(
+                icon: .customSymbol("sparkles"),
+                title: "Log with AI",
+                action: onOpen
             )
         }
-        .onChange(of: drinkToLog) { oldDrink, newDrink in
-            if newDrink == nil, let oldDrink {
-                discardIfUnused(oldDrink)
-            }
-        }
-        .sheet(isPresented: $showReorderFavoritesSheet) {
-            ReorderFavoritesView()
-        }
-        .onChange(of: foodToEdit) { oldFood, newFood in
-            if newFood == nil, let oldFood {
-                discardIfUnused(oldFood)
-            }
-        }
-        .sheet(item: $foodToEdit) { food in
-            if food.type == .recipe {
-                EditRecipeView(recipe: food)
-            } else {
-                EditEntryView(foodItem: food)
-            }
-        }
-        .deleteFoodAlert(food: $foodToDelete)
     }
 }
 

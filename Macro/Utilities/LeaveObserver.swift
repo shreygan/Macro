@@ -8,8 +8,13 @@
 import SwiftUI
 import UIKit
 
+enum LeaveKind {
+    case back
+    case dismiss
+}
+
 private final class LeaveObserverController: UIViewController {
-    var onLeave: () -> Void = {}
+    var onLeave: (LeaveKind) -> Void = { _ in }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
@@ -19,19 +24,22 @@ private final class LeaveObserverController: UIViewController {
             !destination.isMovingToParent
         else { return }
 
+        let kind: LeaveKind =
+            navigationController != nil && destination.navigationController === navigationController
+            ? .back : .dismiss
         if coordinator.isInteractive {
             coordinator.notifyWhenInteractionChanges { [weak self] context in
                 guard !context.isCancelled else { return }
-                self?.onLeave()
+                self?.onLeave(kind)
             }
         } else {
-            onLeave()
+            onLeave(kind)
         }
     }
 }
 
 private struct LeaveObserver: UIViewControllerRepresentable {
-    let onLeave: () -> Void
+    let onLeave: (LeaveKind) -> Void
 
     func makeUIViewController(context: Context) -> LeaveObserverController {
         let controller = LeaveObserverController()
@@ -47,6 +55,10 @@ private struct LeaveObserver: UIViewControllerRepresentable {
 
 extension View {
     func onLeave(perform action: @escaping () -> Void) -> some View {
+        background(LeaveObserver(onLeave: { _ in action() }).frame(width: 0, height: 0))
+    }
+
+    func onLeave(withKind action: @escaping (LeaveKind) -> Void) -> some View {
         background(LeaveObserver(onLeave: action).frame(width: 0, height: 0))
     }
 }

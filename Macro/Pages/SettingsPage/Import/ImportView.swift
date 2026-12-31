@@ -139,6 +139,7 @@ struct ImportView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
         }
         .navigationTitle("Import Data")
         .navigationBarTitleDisplayMode(.inline)

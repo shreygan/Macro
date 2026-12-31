@@ -2,7 +2,7 @@
 //  HomeView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -167,7 +167,7 @@ struct HomeView: View {
     }
 
     private func link(_ entry: LoggedEntry, to food: FoodItem) {
-        entry.originalFoodItem = food
+        entry.link(toLibrary: food, in: modelContext)
         do {
             try modelContext.save()
         } catch {
@@ -285,7 +285,6 @@ struct HomeView: View {
                         HydrationCard(
                             date: effectiveDate,
                             dayStartMinutes: dayStartMinutes,
-                            logicalToday: logicalToday,
                             goalML: goalTimeline?.goals(for: effectiveDate)?.waterGoalML,
                             unit: users.first?.volumeUnit ?? .localeDefault,
                             onLogDrink: { drink in
@@ -347,12 +346,13 @@ struct HomeView: View {
                             Divider()
                         }
 
-                        if EntryActions.canLogAgain(entry, tracksHydration: tracksHydration) {
+                        if EntryActions.canLogAgain(entry, tracksHydration: tracksHydration)
+                            || EntryActions.canQuickLogAgain(entry)
+                        {
                             Button {
                                 if opensAsHydrationLog {
                                     EntryActions.logHydrationAgain(
                                         entry,
-                                        dayStartMinutes: dayStartMinutes,
                                         unit: users.first?.volumeUnit ?? .localeDefault,
                                         in: modelContext,
                                         toastCenter: toastCenter
@@ -366,7 +366,9 @@ struct HomeView: View {
                                     systemImage: "plus.square.on.square"
                                 )
                             }
-                        } else if entry.originalFoodItem == nil {
+                        }
+
+                        if entry.originalFoodItem == nil {
                             Button {
                                 entryToAddToLibrary = entry
                             } label: {
@@ -694,7 +696,11 @@ struct HomeView: View {
                 .environment(\.tabBarHeight, 0)
             }
             .sheet(item: $clickedDraft) { draft in
-                if draft.isAvailable, let food = draft.foodItem {
+                if draft.isAvailable, draft.kind == .quickLog {
+                    QuickLogView(draft: draft)
+                } else if draft.isAvailable, draft.kind == .aiEstimate {
+                    LogWithAIView(draft: draft)
+                } else if draft.isAvailable, let food = draft.foodItem {
                     if draft.kind == .logRecipe {
                         LogRecipeView(
                             recipe: food,
@@ -706,6 +712,8 @@ struct HomeView: View {
                             draft: draft
                         )
                     }
+                } else if !draft.isAvailable {
+                    Color.clear.onAppear { clickedDraft = nil }
                 }
             }
             .sheet(item: $entryToAddToLibrary) { entry in
@@ -719,7 +727,8 @@ struct HomeView: View {
                     AddEntryView(
                         entryType: entry.libraryEntryType,
                         offersLogNow: true,
-                        prefill: entry.addEntryPrefill,
+                        prefill: entry.addEntryPrefill(unit: users.first?.volumeUnit ?? .localeDefault),
+                        matchingLogsLike: entry,
                         onCreate: { food in link(entry, to: food) }
                     )
                 }
@@ -744,6 +753,8 @@ struct HomeView: View {
                                 previousEntry: previousEntry
                             )
                         }
+                    } else {
+                        QuickLogView(previousEntry: previousEntry)
                     }
                 }
             }

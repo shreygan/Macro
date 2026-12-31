@@ -181,9 +181,24 @@ enum HydrationLogger {
     }
 
     static func loggedTitle(forDay day: Date, logicalToday: Date) -> String {
-        Calendar.current.isDate(day, inSameDayAs: logicalToday)
-            ? String(localized: "Logged for Today")
-            : String(localized: "Logged for \(EntryHelper.logDayText(day))")
+        let calendar = Calendar.current
+        let daysAgo = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: day),
+            to: calendar.startOfDay(for: logicalToday)
+        ).day ?? 0
+        switch daysAgo {
+        case 0:
+            return String(localized: "Logged for Today")
+        case 1:
+            return String(localized: "Logged for Yesterday")
+        default:
+            let dayText =
+                calendar.isDate(day, equalTo: logicalToday, toGranularity: .year)
+                ? day.formatted(.dateTime.weekday(.abbreviated).month().day())
+                : day.formatted(.dateTime.month().day().year())
+            return String(localized: "Logged for \(dayText)")
+        }
     }
 
     static func sizeName(for food: FoodItem, volumeML: Double) -> String? {

@@ -42,6 +42,10 @@ class LoggedEntry {
     var fiber: Double = 0
 
     var isManualOverride: Bool = false
+    var isAIEstimated: Bool = false
+    var aiDescription: String?
+    var aiAssumptions: String?
+    var aiOriginalData: Data?
 
     var isHydrationLog: Bool = false
     var volumeML: Double = 0
@@ -53,6 +57,7 @@ class LoggedEntry {
     var logNote: String?
 
     var displayOrder: Int = 0
+    var isHiddenFromRecents: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \EntryPhoto.parentEntry)
     var photos: [EntryPhoto]? = []
@@ -104,6 +109,15 @@ class LoggedEntry {
         self.logNote = logNote
         self.displayOrder = displayOrder
         self.photos = photos
+    }
+
+    var aiOriginal: AIOriginal? {
+        get { aiOriginalData.flatMap { try? JSONDecoder().decode(AIOriginal.self, from: $0) } }
+        set { aiOriginalData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var countsAsAIEstimated: Bool {
+        isAIEstimated && parentEntry?.isAIEstimated != false
     }
 
     var entryType: EntryType? {

@@ -23,8 +23,10 @@ struct InteractivePhotoView: View {
                         .scaledToFill()
                         .scaleEffect(photo.scale)
                         .offset(photo.offset)
+                        .allowsHitTesting(false)
                 )
                 .clipped()
+                .contentShape(.rect)
                 .overlay(
                     TwoFingerGestureOverlay(
                         isEnabled: isAdjustable,

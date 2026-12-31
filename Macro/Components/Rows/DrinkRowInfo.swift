@@ -153,11 +153,17 @@ extension DraftRecipeIngredient {
 
 extension LogRecipeIngredient {
     var drinkRowInfo: DrinkRowInfo? {
-        DrinkRowInfo(
-            food: ingredientItem,
-            multiplier: activeMultiplier,
-            hasMacros: activeCalories > 0 || activeProtein > 0 || activeCarbs > 0 || activeFat > 0
-                || activeFiber > 0
+        let hasMacros = activeCalories > 0 || activeProtein > 0 || activeCarbs > 0 || activeFat > 0 || activeFiber > 0
+        guard ingredientItem == nil else {
+            return DrinkRowInfo(food: ingredientItem, multiplier: activeMultiplier, hasMacros: hasMacros)
+        }
+        guard let activeDrink else { return nil }
+        return DrinkRowInfo(
+            symbol: DrinkFormState.defaultSymbol,
+            tint: DrinkFormState.defaultTint,
+            sizeName: nil,
+            amounts: activeDrink,
+            hasMacros: hasMacros
         )
     }
 }

@@ -26,6 +26,21 @@ enum BuiltInCatalog {
         food.modelContext != nil
     }
 
+    static func item(forKey key: String, in context: ModelContext) -> FoodItem? {
+        var descriptor = FetchDescriptor<FoodItem>(predicate: #Predicate { $0.seedKey == key })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor).first) ?? preview(for: key)
+    }
+
+    static func matchCandidates(in context: ModelContext) -> [FoodItem] {
+        let library = (try? context.fetch(FetchDescriptor<FoodItem>(predicate: #Predicate { $0.isInLibrary }))) ?? []
+        let drinks = (try? context.fetch(FoodItem.drinksDescriptor)) ?? []
+        var seen = Set(library.map(\.id))
+        let outsideLibrary = drinks.filter { seen.insert($0.id).inserted }
+        let previews = items(stored: drinks, type: .drink).filter { seen.insert($0.id).inserted }
+        return library + outsideLibrary + previews
+    }
+
     static func items(stored foods: [FoodItem], type: EntryType? = nil) -> [FoodItem] {
         let storedByKey = Dictionary(
             foods.compactMap { food in food.seedKey.map { ($0, food) } },

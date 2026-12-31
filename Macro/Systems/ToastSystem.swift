@@ -35,6 +35,7 @@ struct Toast: Identifiable {
     var title: String
     var message: String? = nil
     var messageDetail: String? = nil
+    var time: String? = nil
     var location: (() -> String?)? = nil
     var duration: TimeInterval? = nil
     var action: Action? = nil
@@ -81,6 +82,11 @@ final class ToastCenter {
             return
         }
         present(toast)
+    }
+
+    func withdraw(_ toast: Toast) {
+        queue.removeAll { $0.id == toast.id }
+        dismiss(toast)
     }
 
     func dismiss(_ toast: Toast) {
@@ -324,7 +330,9 @@ struct ToastView: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Dismiss", onDismiss)
         .onAppear {
-            AccessibilityNotification.Announcement(toast.title).post()
+            AccessibilityNotification.Announcement(
+                [toast.title, toast.time].compactMap(\.self).joined(separator: ", ")
+            ).post()
         }
         .task(id: isPaused) {
             if isPaused {
@@ -367,7 +375,12 @@ struct ToastView: View {
 
     @ViewBuilder
     private func messageLines(_ message: String) -> some View {
-        if let location = locationName {
+        if let time = toast.time {
+            VStack(alignment: .leading, spacing: 2) {
+                messageLine(message)
+                Text.detailLine([time], location: locationName)
+            }
+        } else if let location = locationName {
             ViewThatFits(in: .horizontal) {
                 Text.detailLine([message, toast.messageDetail], location: location)
 
@@ -503,6 +516,49 @@ struct ToastView: View {
             ToastView(toast: toast) { center.dismiss(toast) }
                 .id(toast.id)
                 .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}
+
+#Preview("Logged Toasts") {
+    let undo = Toast.Action(title: "Undo") {}
+    let edit = Toast.Action(title: "Edit") {}
+
+    ZStack {
+        Color.background.ignoresSafeArea()
+
+        VStack(spacing: 16) {
+            ToastView(
+                toast: Toast(
+                    kind: .success, symbol: "checkmark", title: "Logged for Today",
+                    message: "Chicken Bowl", messageDetail: "540 kcal",
+                    location: { "Chipotle" }, action: edit, secondaryAction: undo
+                )
+            ) {}
+
+            ToastView(
+                toast: Toast(
+                    kind: .success, symbol: "checkmark", title: "Logged for Yesterday",
+                    message: "Chicken Bowl", messageDetail: "540 kcal", time: "8:15 pm",
+                    location: { "Chipotle Mexican Grill" }, action: edit, secondaryAction: undo
+                )
+            ) {}
+
+            ToastView(
+                toast: Toast(
+                    kind: .success, symbol: "checkmark", title: "Logged for Today",
+                    message: "Greek Yogurt", messageDetail: "150 kcal", time: "7:30 am",
+                    action: edit, secondaryAction: undo
+                )
+            ) {}
+
+            ToastView(
+                toast: Toast(
+                    kind: .success, symbol: "checkmark", title: "Logged for Wed, Oct 28",
+                    message: "Water · Glass", messageDetail: "250 ml", time: "3:12 pm",
+                    action: edit, secondaryAction: undo
+                )
+            ) {}
         }
     }
 }

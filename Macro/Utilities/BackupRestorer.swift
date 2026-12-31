@@ -580,6 +580,8 @@ extension MacroBackup.FoodRecord {
         )
         context.insert(food)
         food.isInLibrary = isInLibrary ?? true
+        food.aiDescription = aiDescription
+        food.aiAssumptions = aiAssumptions
         applyDrink(to: food, in: context)
         return food
     }
@@ -700,6 +702,8 @@ extension MacroBackup.FoodRecord {
         food.defaultLocation = linkedDefaultLocation(relationships)
         food.dateAdded = dateAdded
         food.isInLibrary = isInLibrary ?? true
+        food.aiDescription = aiDescription
+        food.aiAssumptions = aiAssumptions
         applyDrink(to: food, in: context)
 
         if let note {
@@ -745,6 +749,7 @@ extension MacroBackup.FoodRecord {
                 baseFiber: record.baseFiber
             )
             ingredient.ingredientItem = record.ingredientItemID.flatMap(relationships.food)
+            ingredient.baseDrink = ingredient.ingredientItem == nil ? record.drink : nil
             ingredient.parentRecipe = recipe
             ingredient.dateAdded = record.dateAdded ?? recipe.dateAdded
             context.insert(ingredient)
@@ -802,6 +807,11 @@ extension MacroBackup.LogRecord {
             )
             log.sizeName = hydration.sizeName
         }
+        log.isAIEstimated = isAIEstimated ?? false
+        log.aiDescription = aiDescription
+        log.aiAssumptions = aiAssumptions
+        log.aiOriginal = aiOriginal
+        log.isHiddenFromRecents = isHiddenFromRecents ?? false
         log.photos = photos.compactMap { $0.makePhoto() }
         context.insert(log)
         pending?.add(log, isDraft: false, photos: photos)

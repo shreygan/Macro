@@ -69,12 +69,7 @@ struct DropdownPill: View {
                         .pickerStyle(.inline)
                     } else {
                         ForEach(options, id: \.self) { option in
-                            Toggle(
-                                isOn: Binding(
-                                    get: { option == selection },
-                                    set: { if $0 { selection = option } }
-                                )
-                            ) {
+                            Toggle(isOn: $selection.selects(option)) {
                                 Text(option.isEmpty ? "-" : option)
                                 if let subtitle = optionSubtitles[option] {
                                     Text(subtitle)

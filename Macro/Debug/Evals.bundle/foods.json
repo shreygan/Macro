@@ -1,0 +1,225 @@
+{
+  "cases": [
+    {
+      "id": "white-rice-100g",
+      "kind": "generic",
+      "name": "White rice, cooked",
+      "servingAmount": 100,
+      "servingUnit": "g",
+      "servingWeight": 100,
+      "truth": { "calories": 130, "protein": 2.7, "carbs": 28.2, "fat": 0.3, "fiber": 0.4, "servingWeight": 100 },
+      "truthSource": "USDA long-grain white rice, enriched, cooked, per 100 g",
+      "verified": false
+    },
+    {
+      "id": "chicken-breast-100g",
+      "kind": "generic",
+      "name": "Chicken breast, cooked",
+      "servingAmount": 100,
+      "servingUnit": "g",
+      "servingWeight": 100,
+      "truth": { "calories": 165, "protein": 31, "carbs": 0, "fat": 3.6, "fiber": 0, "servingWeight": 100 },
+      "truthSource": "USDA chicken breast, meat only, roasted, per 100 g",
+      "verified": false
+    },
+    {
+      "id": "banana-medium",
+      "kind": "generic",
+      "name": "Banana",
+      "servingAmount": 1,
+      "servingUnit": "medium",
+      "truth": { "calories": 105, "protein": 1.3, "carbs": 27, "fat": 0.4, "fiber": 3.1, "servingWeight": 118 },
+      "truthSource": "USDA banana, raw, 1 medium (7\" to 7-7/8\" long), 118 g",
+      "verified": false
+    },
+    {
+      "id": "avocado",
+      "kind": "generic",
+      "name": "Avocado",
+      "servingAmount": 1,
+      "servingUnit": "avocado",
+      "truth": { "calories": 227, "protein": 2.7, "carbs": 11.8, "fat": 21, "fiber": 9.2, "servingWeight": 136 },
+      "truthSource": "USDA avocado, raw, California (Hass), 1 fruit without skin and seed, 136 g",
+      "verified": false
+    },
+    {
+      "id": "boiled-egg",
+      "kind": "generic",
+      "name": "Hard-boiled egg, large",
+      "servingAmount": 1,
+      "servingUnit": "egg",
+      "truth": { "calories": 78, "protein": 6.3, "carbs": 0.6, "fat": 5.3, "fiber": 0, "servingWeight": 50 },
+      "truthSource": "USDA egg, whole, cooked, hard-boiled, 1 large, 50 g",
+      "verified": false
+    },
+    {
+      "id": "whole-milk-cup",
+      "kind": "generic",
+      "name": "Whole milk",
+      "drink": true,
+      "servingAmount": 1,
+      "servingUnit": "cup",
+      "truth": { "calories": 149, "protein": 7.7, "carbs": 11.7, "fat": 7.9, "fiber": 0, "servingWeight": 240, "caffeineMg": 0, "abv": 0 },
+      "truthSource": "USDA milk, whole, 3.25% fat, 1 cup (244 g ≈ 240 ml)",
+      "verified": false
+    },
+    {
+      "id": "big-mac",
+      "kind": "chain",
+      "name": "Big Mac",
+      "source": "McDonald's",
+      "servingAmount": 1,
+      "servingUnit": "burger",
+      "truth": { "calories": 590, "protein": 25, "carbs": 46, "fat": 34, "fiber": 3 },
+      "truthSource": "McDonald's US nutrition page (590 Cal recipe); weight not checked",
+      "verified": false
+    },
+    {
+      "id": "mcd-medium-fries",
+      "kind": "chain",
+      "name": "French Fries",
+      "source": "McDonald's",
+      "servingAmount": 1,
+      "servingUnit": "medium",
+      "truth": { "calories": 320, "protein": 5, "carbs": 43, "fat": 15, "fiber": 4, "servingWeight": 111 },
+      "truthSource": "McDonald's US, medium fries, 111 g",
+      "verified": false
+    },
+    {
+      "id": "taco-bell-crunchy-taco",
+      "kind": "chain",
+      "name": "Crunchy Taco",
+      "source": "Taco Bell",
+      "servingAmount": 1,
+      "servingUnit": "taco",
+      "truth": { "calories": 170, "protein": 8, "carbs": 13, "fat": 10, "fiber": 3, "servingWeight": 78 },
+      "truthSource": "Taco Bell US nutrition, 78 g",
+      "verified": false
+    },
+    {
+      "id": "starbucks-grande-latte",
+      "kind": "chain",
+      "name": "Caffè Latte",
+      "source": "Starbucks",
+      "drink": true,
+      "servingAmount": 1,
+      "servingUnit": "grande",
+      "truth": { "calories": 190, "protein": 13, "carbs": 19, "fat": 7, "fiber": 0, "servingWeight": 473, "caffeineMg": 150, "abv": 0 },
+      "truthSource": "Starbucks US, grande (16 fl oz), 2% milk",
+      "verified": false
+    },
+    {
+      "id": "chipotle-chicken-bowl",
+      "kind": "chain",
+      "name": "Chicken Burrito Bowl",
+      "source": "Chipotle",
+      "servingAmount": 1,
+      "servingUnit": "bowl",
+      "details": "White rice, black beans, chicken, fresh tomato salsa and cheese.",
+      "truth": { "calories": 655, "protein": 50, "carbs": 67, "fat": 20.5, "fiber": 9 },
+      "truthSource": "Chipotle US per-item: chicken 180 / white rice 210 / black beans 130 / fresh tomato salsa 25 / cheese 110",
+      "verified": false
+    },
+    {
+      "id": "ben-jerrys-lca",
+      "kind": "packaged",
+      "name": "Lights! Caramel! Action! ice cream",
+      "source": "Ben & Jerry's",
+      "servingAmount": 1,
+      "servingUnit": "serving",
+      "truth": { "calories": 360, "protein": 6, "carbs": 41, "fat": 19, "fiber": 0, "servingWeight": 142 },
+      "truthSource": "Photographed pint label (labels/ben-jerrys-pint): 2/3 cup (142 g). Retailers list 390 kcal / 144 g",
+      "verified": true
+    },
+    {
+      "id": "kirkland-cheese-pizza",
+      "kind": "packaged",
+      "name": "Frozen cheese pizza",
+      "source": "Kirkland Signature",
+      "servingAmount": 1,
+      "servingUnit": "serving",
+      "truth": { "calories": 310, "protein": 13, "carbs": 38, "fat": 12, "fiber": 2, "servingWeight": 129 },
+      "truthSource": "Photographed box label (labels/costco-pizza-box): 1/4 pizza (129 g)",
+      "verified": true
+    },
+    {
+      "id": "kirkland-cheese-pizza-whole",
+      "kind": "packaged",
+      "name": "Frozen cheese pizza",
+      "source": "Kirkland Signature",
+      "servingAmount": 1,
+      "servingUnit": "pizza",
+      "truth": { "calories": 1240, "protein": 52, "carbs": 152, "fat": 48, "fiber": 8, "servingWeight": 516 },
+      "truthSource": "Box label × 4 (1/4 pizza = 129 g, 310 kcal); the meal eval's whole pizza is 516 g",
+      "verified": true
+    },
+    {
+      "id": "hula-hoops-pack",
+      "kind": "packaged",
+      "name": "Hula Hoops Original",
+      "source": "KP Snacks",
+      "servingAmount": 1,
+      "servingUnit": "pack",
+      "truth": { "calories": 171, "protein": 1.2, "carbs": 22.8, "fat": 8.2, "fiber": 0.8, "servingWeight": 34 },
+      "truthSource": "Photographed UK label (labels/hula-hoops): 34 g pack; carbs include fibre. Multipack bags are 24 g",
+      "verified": true
+    },
+    {
+      "id": "kurkure-masala-munch",
+      "kind": "packaged",
+      "name": "Masala Munch",
+      "source": "Kurkure",
+      "servingAmount": 1,
+      "servingUnit": "serving",
+      "truth": { "calories": 270, "protein": 3, "carbs": 27, "fat": 17, "fiber": 1, "servingWeight": 50 },
+      "truthSource": "Photographed Canadian label (labels/kurkure): per 48 pieces (50 g). Indian packs label per 100 g",
+      "verified": true
+    },
+    {
+      "id": "oikos-pro-shake",
+      "kind": "packaged",
+      "name": "Pro protein shake",
+      "source": "Oikos",
+      "drink": true,
+      "servingAmount": 1,
+      "servingUnit": "bottle",
+      "truth": { "calories": 170, "protein": 30, "carbs": 8, "fat": 3.5, "fiber": 5, "servingWeight": 355, "caffeineMg": 0, "abv": 0 },
+      "truthSource": "Photographed bottle label (labels/oikos-shake): 1 bottle (355 ml)",
+      "verified": true
+    },
+    {
+      "id": "seagrams-ginger-ale-can",
+      "kind": "packaged",
+      "name": "Ginger Ale",
+      "source": "Seagram's",
+      "drink": true,
+      "servingAmount": 1,
+      "servingUnit": "can",
+      "truth": { "calories": 130, "protein": 0, "carbs": 34, "fat": 0, "fiber": 0, "servingWeight": 355, "caffeineMg": 0, "abv": 0 },
+      "truthSource": "Photographed can label (labels/ginger-ale): 1 can, 12 fl oz (355 ml) on the front",
+      "verified": true
+    },
+    {
+      "id": "scrambled-eggs",
+      "kind": "homemade",
+      "name": "Scrambled eggs",
+      "servingAmount": 1,
+      "servingUnit": "serving",
+      "details": "2 large eggs scrambled in 1 tsp butter.",
+      "truth": { "calories": 177, "protein": 12.6, "carbs": 0.7, "fat": 13.3, "fiber": 0 },
+      "truthSource": "USDA whole egg raw (2 × 50 g: 143 kcal, 12.6 P, 0.7 C, 9.5 F) + butter 1 tsp (34 kcal, 3.8 F)",
+      "verified": false
+    },
+    {
+      "id": "overnight-oats",
+      "kind": "homemade",
+      "name": "Overnight oats",
+      "servingAmount": 1,
+      "servingUnit": "jar",
+      "details": "40 g rolled oats, 150 ml 2% milk, 1 tbsp honey.",
+      "truth": { "calories": 294, "protein": 10.6, "carbs": 51.8, "fat": 5.7, "fiber": 4 },
+      "truthSource": "USDA rolled oats 40 g (152 kcal, 5.3 P, 27.1 C, 2.6 F, 4.0 fiber) + 2% milk 150 ml ≈ 155 g (78, 5.2, 7.4, 3.1) + honey 21 g (64, 0.1, 17.3, 0)",
+      "verified": false
+    }
+  ]
+}

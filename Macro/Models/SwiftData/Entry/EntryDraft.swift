@@ -13,8 +13,10 @@ enum DraftKind: String, Codable, CaseIterable {
     case logRecipe
     case addFood
     case addRecipe
+    case quickLog
+    case aiEstimate
 
-    var isLog: Bool { self == .logFood || self == .logRecipe }
+    var isLog: Bool { self == .logFood || self == .logRecipe || self == .quickLog || self == .aiEstimate }
 }
 
 @Model
@@ -77,8 +79,11 @@ class EntryDraft {
     static var logDraftsPredicate: Predicate<EntryDraft> {
         let logFood = DraftKind.logFood.rawValue
         let logRecipe = DraftKind.logRecipe.rawValue
+        let quickLog = DraftKind.quickLog.rawValue
+        let aiEstimate = DraftKind.aiEstimate.rawValue
         return #Predicate<EntryDraft> {
             $0.kindRawValue == logFood || $0.kindRawValue == logRecipe
+                || $0.kindRawValue == quickLog || $0.kindRawValue == aiEstimate
         }
     }
 

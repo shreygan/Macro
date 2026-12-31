@@ -308,7 +308,7 @@ struct FoodSearch {
         )
     }
 
-    private static func words(in text: String) -> [String] {
+    static func words(in text: String) -> [String] {
         text
             .folding(
                 options: [.caseInsensitive, .diacriticInsensitive],
@@ -321,7 +321,7 @@ struct FoodSearch {
             .filter { !$0.isEmpty }
     }
 
-    private static func singulars(of word: String) -> [String] {
+    static func singulars(of word: String) -> [String] {
         guard word.count > 3, word.hasSuffix("s") else { return [] }
         var result = [String(word.dropLast())]
         if word.hasSuffix("ies") {

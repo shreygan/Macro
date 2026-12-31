@@ -72,6 +72,30 @@ enum PlaceNamer {
         return (place, closest.pointOfInterestCategory?.symbolName)
     }
 
+    private static let maxMealPlaceAccuracy: CLLocationAccuracy = 30
+    private static let mealPlaceCategories: [MKPointOfInterestCategory] = [
+        .restaurant, .cafe, .bakery, .brewery, .winery, .distillery, .nightlife,
+    ]
+
+    static func allowsMealPlace(accuracy: CLLocationAccuracy) -> Bool {
+        accuracy >= 0 && accuracy <= maxMealPlaceAccuracy
+    }
+
+    static func mealPlace(at location: CLLocation) async -> EntryLocation? {
+        guard allowsMealPlace(accuracy: location.horizontalAccuracy) else { return nil }
+        let request = MKLocalPointsOfInterestRequest(center: location.coordinate, radius: nearbyRadius)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: mealPlaceCategories)
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else { return nil }
+
+        let ranked = items
+            .map { ($0, $0.location.distance(from: location)) }
+            .filter { $0.1 <= nearbyRadius }
+            .sorted { $0.1 < $1.1 }
+        guard let nearest = ranked.first else { return nil }
+        if ranked.count > 1, nearest.1 > ranked[1].1 / 2 { return nil }
+        return EntryLocation(mapItem: nearest.0)
+    }
+
     static func streetAddress(of item: MKMapItem) -> String? {
         let candidates = [
             item.address?.shortAddress,

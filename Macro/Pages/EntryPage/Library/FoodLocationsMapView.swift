@@ -22,8 +22,18 @@ struct ShowOnMapButton: View {
     var action: () -> Void
 
     var body: some View {
+        HeaderCapsuleButton(title: String(localized: "Show on Map"), systemImage: "map", action: action)
+    }
+}
+
+struct HeaderCapsuleButton: View {
+    var title: String
+    var systemImage: String
+    var action: () -> Void
+
+    var body: some View {
         Button(action: action) {
-            Label("Show on Map", systemImage: "map")
+            Label(title, systemImage: systemImage)
                 .font(.detailEmphasis)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 10)

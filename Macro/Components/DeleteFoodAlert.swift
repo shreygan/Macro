@@ -13,6 +13,7 @@ struct DeleteFoodAlert: ViewModifier {
     @Environment(\.toastCenter) private var toastCenter
 
     @Binding var food: FoodItem?
+    var hidesKeptLogsFromRecents = false
     var onWillDelete: (() -> Void)? = nil
 
     @State private var request: DeleteRequest?
@@ -131,6 +132,7 @@ struct DeleteFoodAlert: ViewModifier {
                     let record = try EntryDeleter.delete(
                         food,
                         deletingLogs: deletingLogs,
+                        hidingKeptLogsFromRecents: hidesKeptLogsFromRecents,
                         in: modelContext
                     )
                 else { return }
@@ -150,11 +152,13 @@ struct DeleteFoodAlert: ViewModifier {
 extension View {
     func deleteFoodAlert(
         food: Binding<FoodItem?>,
+        hidesKeptLogsFromRecents: Bool = false,
         onWillDelete: (() -> Void)? = nil
     ) -> some View {
         modifier(
             DeleteFoodAlert(
                 food: food,
+                hidesKeptLogsFromRecents: hidesKeptLogsFromRecents,
                 onWillDelete: onWillDelete
             )
         )

@@ -607,7 +607,6 @@ struct LogDrinkSheet: View {
                     .hydrationLogged(
                         entry,
                         originalDrink: originalDrink,
-                        title: HydrationLogger.loggedTitle(forDay: day, logicalToday: logicalToday),
                         unit: unit,
                         in: modelContext,
                         presenter: toastCenter
@@ -715,6 +714,7 @@ struct LogDrinkSheet: View {
                         contentHeight = size.height
                     }
                 }
+                .cancelsPressesOnScroll()
                 .scrollBounceBehavior(.basedOnSize)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .onGeometryChange(for: CGFloat.self) { proxy in

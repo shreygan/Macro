@@ -82,6 +82,12 @@ struct DrinkFormCards: View {
     @Binding var fat: String
     @Binding var fiber: String
     @Binding var isAIEstimated: Bool
+    var labelScanner: LabelScanner? = nil
+    var labelScanPhotos: [LabelScanPhoto] = []
+    var onLabelScan: (LabelScanResult) -> Void = { _ in }
+    var estimateName = ""
+    var macroEstimator: MacroEstimator? = nil
+    var onEstimateMacros: (() -> Void)? = nil
 
     var body: some View {
         Card(String(localized: "Serving & Sizes"), titleBottomPadding: 4) {
@@ -193,6 +199,23 @@ struct DrinkFormCards: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(String(localized: "Add \(EntryHelper.format(kcal)) kcal from alcohol"))
                         }
+                    }
+                }
+
+                if detail == .nutrition, let labelScanner, NutritionEstimator.shared.showsAIFeatures {
+                    Divider()
+                        .padding(.horizontal, 16)
+
+                    ScanLabelRow(
+                        scanner: labelScanner,
+                        scannedPhotos: labelScanPhotos,
+                        topPadding: 16,
+                        bottomPadding: onEstimateMacros == nil || macroEstimator == nil ? 16 : 0,
+                        onResult: onLabelScan
+                    )
+
+                    if let onEstimateMacros, let macroEstimator {
+                        EstimateMacrosRow(name: estimateName, estimator: macroEstimator, action: onEstimateMacros)
                     }
                 }
             }
