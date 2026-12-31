@@ -2,7 +2,7 @@
 //  EstimatorEvalView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/26/26.
+//  Created by Shrey Gangwar on 2026-10-26.
 //
 
 #if DEBUG
@@ -201,16 +201,28 @@ struct EvalRunView: View {
 struct EstimatorEvalView: View {
     @Bindable private var runner = EvalRunner.shared
 
-    private var quotaText: String {
-        let quota = NutritionEstimator.shared.quotaUsage
-        let status: String =
-            switch quota.status {
-            case .limitReached: "Limit reached"
-            case .belowLimit(let info): info.isApproachingLimit ? "Approaching limit" : "Below limit"
-            @unknown default: "Unknown"
-            }
-        guard let reset = quota.resetDate else { return status }
-        return "\(status), resets \(reset.formatted(date: .omitted, time: .shortened))"
+    @State private var newModelQuota: PrivateCloudComputeLanguageModel.QuotaUsage?
+
+    private func statusText(_ quota: PrivateCloudComputeLanguageModel.QuotaUsage?) -> String {
+        guard let quota else { return "Checking…" }
+        return switch quota.status {
+        case .limitReached: "Limit reached"
+        case .belowLimit(let info): info.isApproachingLimit ? "Approaching limit" : "Below limit"
+        @unknown default: "Unknown"
+        }
+    }
+
+    private func resetText(_ quota: PrivateCloudComputeLanguageModel.QuotaUsage?) -> String {
+        guard let quota else { return "Checking…" }
+        return quota.resetDate?.formatted(date: .abbreviated, time: .shortened) ?? "Not given"
+    }
+
+    private func loadNewModelQuota() async {
+        let model = PrivateCloudComputeLanguageModel()
+        // Whether a new model's first read is already current is undocumented, so give it a second.
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled else { return }
+        newModelQuota = model.quotaUsage
     }
 
     private var setupCard: some View {
@@ -256,7 +268,14 @@ struct EstimatorEvalView: View {
 
                 evalValueRow("Prompt Version", runner.promptVariant.version)
 
-                evalValueRow("Quota", quotaText)
+                let quota = NutritionEstimator.shared.quotaUsage
+                evalValueRow("Quota", statusText(quota))
+
+                evalValueRow("Quota Resets", resetText(quota))
+
+                evalValueRow("New Model Quota", statusText(newModelQuota))
+
+                evalValueRow("New Model Resets", resetText(newModelQuota))
 
                 evalValueRow("PCC Requests Today", "\(runner.cloudRequestsToday)")
 
@@ -457,6 +476,7 @@ struct EstimatorEvalView: View {
         }
         .navigationTitle("AI Evals")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadNewModelQuota() }
     }
 }
 #endif
