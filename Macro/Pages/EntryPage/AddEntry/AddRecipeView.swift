@@ -46,6 +46,7 @@ struct AddRecipeView: View {
 
     @State private var stickyNote: String = ""
     @State private var isAIEstimated = false
+    @State private var showsAIToggle = false
     @State private var aiDescription: String?
     @State private var aiAssumptions: [String] = []
 
@@ -111,6 +112,7 @@ struct AddRecipeView: View {
             _stickyNote = State(initialValue: state.stickyNote)
             _draftIngredients = State(initialValue: prefill.ingredients)
             _isAIEstimated = State(initialValue: prefill.isAIEstimated)
+            _showsAIToggle = State(initialValue: prefill.isAIEstimated)
             _aiDescription = State(initialValue: prefill.aiDescription)
             _aiAssumptions = State(initialValue: prefill.aiAssumptions)
         } else if let draft, let state = draft.decodeState(AddRecipeDraftState.self) {
@@ -128,6 +130,7 @@ struct AddRecipeView: View {
             _customServingSize = State(initialValue: state.customServingSize)
             _stickyNote = State(initialValue: state.stickyNote)
             _isAIEstimated = State(initialValue: state.isAIEstimated == true)
+            _showsAIToggle = State(initialValue: state.isAIEstimated == true)
             _aiDescription = State(initialValue: state.aiDescription)
             _aiAssumptions = State(initialValue: state.aiAssumptions ?? [])
 
@@ -191,6 +194,7 @@ struct AddRecipeView: View {
         draftIngredients = []
         stickyNote = empty.stickyNote
         isAIEstimated = false
+        showsAIToggle = false
         aiDescription = nil
         aiAssumptions = []
         filledDetails = Self.details(of: empty)
@@ -271,6 +275,7 @@ struct AddRecipeView: View {
         customServingSize = state.customServingSize
         draftIngredients = prefill.ingredients
         isAIEstimated = recipe.isAIEstimated
+        showsAIToggle = recipe.isAIEstimated
         aiDescription = prefill.aiDescription
         aiAssumptions = prefill.aiAssumptions
         filledDetails = Self.details(of: prefill)
@@ -785,6 +790,13 @@ struct AddRecipeView: View {
 
                     Card {
                         RowGroup(.divider) {
+                            if showsAIToggle {
+                                ToggleRow(
+                                    title: "AI Estimated Macros",
+                                    isOn: $isAIEstimated
+                                )
+                            }
+
                             ToggleRow(
                                 title: "Set Custom Default Serving",
                                 isOn: $isCustomDefaultServing
