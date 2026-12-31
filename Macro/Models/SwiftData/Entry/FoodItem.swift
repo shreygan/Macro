@@ -25,6 +25,8 @@ class FoodItem {
     var servingWeightUnit: String = ""
 
     var isAIEstimated: Bool = false
+    var aiDescription: String?
+    var aiAssumptions: String?
 
     var calories: Double = 0
     var protein: Double = 0
@@ -114,5 +116,29 @@ class FoodItem {
         self.defaultLocation = defaultLocation
         self.stickyNote = stickyNote
         self.dateAdded = dateAdded
+    }
+
+    var aiAssumptionLines: [String] {
+        Self.assumptionLines(aiAssumptions)
+    }
+
+    func setAIDetails(description: String?, assumptions: [String]) {
+        guard isAIEstimated else {
+            aiDescription = nil
+            aiAssumptions = nil
+            return
+        }
+        let trimmed = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        aiDescription = trimmed.isEmpty ? nil : trimmed
+        aiAssumptions = Self.assumptionText(assumptions)
+    }
+
+    static func assumptionLines(_ text: String?) -> [String] {
+        (text ?? "").split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+
+    static func assumptionText(_ lines: [String]) -> String? {
+        let kept = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return kept.isEmpty ? nil : kept.joined(separator: "\n")
     }
 }

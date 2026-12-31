@@ -19,6 +19,10 @@ enum DraftStore {
         return try? context.fetch(descriptor).first
     }
 
+    static func exists(id: UUID, in context: ModelContext) -> Bool {
+        fetch(id: id, in: context) != nil
+    }
+
     @discardableResult
     static func upsert<State: Codable & Equatable>(
         id: UUID,

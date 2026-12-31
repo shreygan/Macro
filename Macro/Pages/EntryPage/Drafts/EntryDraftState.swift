@@ -16,6 +16,12 @@ struct DraftMacroValues: Codable, Equatable {
     var fiber: String
 }
 
+struct DraftScaleBase: Codable, Equatable {
+    var macros: DraftMacroValues
+    var quantity: String
+    var unit: String
+}
+
 struct DraftIngredientSnapshot: Codable, Equatable {
     var foodItemID: UUID?
     var name: String
@@ -33,6 +39,22 @@ struct DraftIngredientSnapshot: Codable, Equatable {
     var baseCarbs: Double
     var baseFat: Double
     var baseFiber: Double
+
+    var estimateTag: EstimateTag? = nil
+    var replacedEstimate: [DraftIngredientSnapshot]? = nil
+    var isUserProvided: Bool? = nil
+    var isFromEarlierLog: Bool? = nil
+    var earlierLogID: UUID? = nil
+    var wasLibraryFood: Bool? = nil
+    var drink: DrinkAmounts? = nil
+    var seedKey: String? = nil
+}
+
+struct AIOriginal: Codable, Equatable, Sendable {
+    var estimate: DraftIngredientSnapshot
+    var isFromEarlierLog: Bool? = nil
+    var earlierLogID: UUID? = nil
+    var isFromLibrary: Bool? = nil
 }
 
 extension DraftIngredientSnapshot {
@@ -50,6 +72,14 @@ extension DraftIngredientSnapshot {
         self.baseCarbs = ingredient.baseCarbs
         self.baseFat = ingredient.baseFat
         self.baseFiber = ingredient.baseFiber
+        self.estimateTag = ingredient.estimateTag
+        self.replacedEstimate = ingredient.replacedEstimate.map { [$0] }
+        self.isUserProvided = ingredient.isUserProvided ? true : nil
+        self.isFromEarlierLog = ingredient.isFromEarlierLog ? true : nil
+        self.earlierLogID = ingredient.earlierLogID
+        self.wasLibraryFood = ingredient.wasLibraryFood ? true : nil
+        self.drink = ingredient.baseDrink
+        self.seedKey = ingredient.ingredientItem?.seedKey
     }
 
     init(_ ingredient: DraftRecipeIngredient) {
@@ -66,6 +96,7 @@ extension DraftIngredientSnapshot {
         self.baseCarbs = ingredient.baseCarbs
         self.baseFat = ingredient.baseFat
         self.baseFiber = ingredient.baseFiber
+        self.drink = ingredient.baseDrink
     }
 }
 
@@ -85,6 +116,13 @@ extension LogRecipeIngredient {
         self.baseFiber = snapshot.baseFiber
         self.icon = item?.type.appSymbol.rawValue
         self.ingredientItem = item
+        self.estimateTag = snapshot.estimateTag
+        self.replacedEstimate = snapshot.replacedEstimate?.first
+        self.isUserProvided = snapshot.isUserProvided ?? false
+        self.isFromEarlierLog = snapshot.isFromEarlierLog ?? false
+        self.earlierLogID = snapshot.earlierLogID
+        self.wasLibraryFood = snapshot.wasLibraryFood ?? false
+        self.baseDrink = snapshot.drink
     }
 }
 
@@ -119,6 +157,94 @@ struct LogEntryDraftState: Codable, Equatable {
     var notes: DraftNoteState
 
     var saveOptionRawValue: String
+    var isAIEstimated: Bool? = nil
+    var sourceLogID: UUID? = nil
+    var linksEarlierLogs: Bool? = nil
+    var scaleBase: DraftScaleBase? = nil
+    var estimateSummary: EstimateSummary? = nil
+    var items: [DraftIngredientSnapshot]? = nil
+    var dismissedLibraryMatches: [String]? = nil
+    var isDrink: Bool? = nil
+}
+
+struct AIEstimateDraftState: Codable, Equatable {
+    var description: String
+    var startedAt: Date
+    var estimate: MealEstimate?
+    var location: EntryLocation?
+    var estimateInput: AIEstimateInput?
+    var quickLog: LogEntryDraftState?
+    var carriedNote: String?
+    var previous: AIEstimatePrevious? = nil
+    var route: AIEstimateRoute? = nil
+    var routedState: Data? = nil
+    var isDrink: Bool? = nil
+    var promptVersion: String? = nil
+}
+
+struct AIEstimatePrevious: Codable, Equatable {
+    var estimate: MealEstimate
+    var estimateInput: AIEstimateInput
+    var quickLog: LogEntryDraftState?
+    var route: AIEstimateRoute? = nil
+    var routedState: Data? = nil
+    var isDrink: Bool? = nil
+    var promptVersion: String? = nil
+}
+
+extension AIEstimateDraftState {
+    mutating func restorePrevious() {
+        guard let previous else { return }
+        estimate = previous.estimate
+        estimateInput = previous.estimateInput
+        quickLog = previous.quickLog
+        route = previous.route
+        routedState = previous.routedState
+        isDrink = previous.isDrink
+        promptVersion = previous.promptVersion
+        self.previous = nil
+    }
+
+    var displayName: String {
+        struct RoutedName: Decodable { var name: String }
+        let routedName = routedState
+            .flatMap { try? JSONDecoder().decode(RoutedName.self, from: $0) }?
+            .name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let editedName = quickLog?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = route == nil ? editedName : routedName
+        return name.isEmpty ? estimate?.name ?? "" : name
+    }
+}
+
+struct AIEstimateInput: Codable, Equatable {
+    var description: String
+    var photoKeys: [Int]
+
+    static func == (lhs: AIEstimateInput, rhs: AIEstimateInput) -> Bool {
+        lhs.photoKeys == rhs.photoKeys && lhs.matchKey == rhs.matchKey
+    }
+
+    private var matchKey: String {
+        description
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .lowercased()
+    }
+}
+
+extension AIEstimateDraftState {
+    var descriptionPreview: String {
+        description
+            .split(whereSeparator: \.isNewline)
+            .map { line in
+                line.replacing(/^\s*(?:[-*•–]|\d+[.)])\s*/, with: "")
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+            .replacing(#/([:;,.]), /#, with: { "\($0.1) " })
+            .replacing(/\s+/, with: " ")
+    }
 }
 
 struct LogRecipeDraftState: Codable, Equatable {
@@ -165,6 +291,14 @@ struct AddEntryDraftState: Codable, Equatable {
     var defaultLocation: EntryLocation? = nil
 
     var drink: DrinkFormState? = nil
+
+    var aiDescription: String? = nil
+    var aiAssumptions: [String]? = nil
+
+    var labelScanNotes: [String]? = nil
+    var labelScanFellBack: Bool? = nil
+
+    var labelScanUnitPlurals: [String: String]? = nil
 
     static let empty = AddEntryDraftState(
         name: "",

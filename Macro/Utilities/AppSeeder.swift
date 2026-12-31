@@ -15,9 +15,11 @@ struct AppSeeder {
     ]
     static let defaultServingSizeUnits = [
         "serving", "cup", "piece", "slice", "oz", "container", "bar",
+        "tbsp", "tsp", "packet", "can", "bottle", "scoop",
     ]
     static let defaultServingSizePlural: [String?] = [
         "servings", "cups", "pieces", "slices", nil, "containers", "bars",
+        nil, nil, "packets", "cans", "bottles", "scoops",
     ]
     static let defaultFoodGroupSources = [
         "Vegetables", "Proteins", "Grains", "Dairy", "Oils", "Condiments",

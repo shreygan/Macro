@@ -8,7 +8,7 @@
 import Foundation
 import SwiftData
 
-struct DrinkAmounts: Equatable {
+struct DrinkAmounts: Codable, Equatable, Sendable {
     static let ethanolDensity = 0.789
     static let alcoholKcalPerGram = 7.0
 
@@ -184,7 +184,11 @@ extension LoggedEntry {
             sizeName = nil
             return
         }
-        guard let food = originalFoodItem, food.type == .drink else {
+        guard let food = originalFoodItem else {
+            sizeName = nil
+            return
+        }
+        guard food.type == .drink else {
             drinkAmounts = .zero
             sizeName = nil
             return

@@ -446,14 +446,8 @@ enum LibraryListStore {
             if let onlyIDs, !onlyIDs.contains(draft.id) { continue }
             let changed: Bool
             switch draft.kind {
-            case .logFood:
-                let keyPath: WritableKeyPath<LogEntryDraftState, String> =
-                    switch kind {
-                    case .sources: \.sourceSelection
-                    case .categories: \.categorySelection
-                    case .foodGroups: \.foodGroupSelection
-                    }
-                changed = replace(keyPath, in: draft, from: oldName, to: newName)
+            case .logFood, .quickLog:
+                changed = replace(logKeyPath(for: kind), in: draft, from: oldName, to: newName)
             case .logRecipe:
                 let keyPath: WritableKeyPath<LogRecipeDraftState, String>? =
                     switch kind {
@@ -478,6 +472,8 @@ enum LibraryListStore {
                     case .foodGroups: nil
                     }
                 changed = replace(keyPath, in: draft, from: oldName, to: newName)
+            case .aiEstimate:
+                changed = replaceInEstimate(kind, in: draft, from: oldName, to: newName)
             case nil:
                 continue
             }
@@ -486,6 +482,41 @@ enum LibraryListStore {
             }
         }
         return changedIDs
+    }
+
+    private static func logKeyPath(for kind: LibraryListKind) -> WritableKeyPath<LogEntryDraftState, String> {
+        switch kind {
+        case .sources: \.sourceSelection
+        case .categories: \.categorySelection
+        case .foodGroups: \.foodGroupSelection
+        }
+    }
+
+    private static func replaceInEstimate(
+        _ kind: LibraryListKind,
+        in draft: EntryDraft,
+        from oldName: String,
+        to newName: String
+    ) -> Bool {
+        guard var state = draft.decodeState(AIEstimateDraftState.self) else { return false }
+        if var quickLog = state.quickLog {
+            let keyPath = logKeyPath(for: kind)
+            let renamesSummary = kind == .sources && quickLog.estimateSummary?.source == oldName
+            guard quickLog[keyPath: keyPath] == oldName || renamesSummary else { return false }
+            if quickLog[keyPath: keyPath] == oldName {
+                quickLog[keyPath: keyPath] = newName
+            }
+            if renamesSummary {
+                quickLog.estimateSummary?.source = newName
+            }
+            state.quickLog = quickLog
+        } else {
+            guard kind == .sources, state.estimate?.source == oldName else { return false }
+            state.estimate?.source = newName
+        }
+        guard let data = try? JSONEncoder().encode(state) else { return false }
+        draft.payload = data
+        return true
     }
 
     private static func replace<State: Codable>(

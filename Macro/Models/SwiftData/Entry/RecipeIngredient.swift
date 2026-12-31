@@ -34,6 +34,11 @@ class RecipeIngredient {
     var baseFat: Double = 0
     var baseFiber: Double = 0
 
+    var baseVolumeML: Double?
+    var baseHydrationML: Double?
+    var baseCaffeineMg: Double?
+    var baseAlcoholGrams: Double?
+
     init(
         id: UUID = UUID(),
         quantity: Double,
@@ -84,5 +89,24 @@ class RecipeIngredient {
             baseServingWeightUnit: baseServingWeightUnit
         )
         return multiplier.isFinite ? baseCalories * multiplier : 0
+    }
+
+    var baseDrink: DrinkAmounts? {
+        get {
+            guard ingredientItem == nil, let volume = baseVolumeML, volume > 0 else { return nil }
+            return DrinkAmounts(
+                volumeML: volume,
+                hydrationML: baseHydrationML ?? 0,
+                caffeineMg: baseCaffeineMg ?? 0,
+                alcoholGrams: baseAlcoholGrams ?? 0
+            )
+        }
+        set {
+            let drink = newValue.flatMap { $0.volumeML > 0 ? $0 : nil }
+            baseVolumeML = drink?.volumeML
+            baseHydrationML = drink?.hydrationML
+            baseCaffeineMg = drink?.caffeineMg
+            baseAlcoholGrams = drink?.alcoholGrams
+        }
     }
 }
