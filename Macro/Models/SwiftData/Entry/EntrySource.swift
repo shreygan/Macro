@@ -34,3 +34,28 @@ class EntrySource {
         self.isHidden = isHidden
     }
 }
+
+extension EntrySource {
+    static func matchingName(for name: String, in sources: [EntrySource]) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = matchWords(trimmed)
+        guard !words.isEmpty else { return trimmed }
+
+        if let exact = sources.first(where: { matchWords($0.source) == words }) {
+            return exact.source
+        }
+        let prefixed = sources.filter { source in
+            let sourceWords = matchWords(source.source)
+            return sourceWords.count > words.count && Array(sourceWords.prefix(words.count)) == words
+        }
+        return prefixed.min(by: { $0.source.count < $1.source.count })?.source ?? trimmed
+    }
+
+    private static func matchWords(_ name: String) -> [String] {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .replacing("'", with: "")
+            .replacing("’", with: "")
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+    }
+}
