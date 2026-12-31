@@ -1059,6 +1059,14 @@ struct QuickLogView: View {
         )
     }
 
+    private func keepSharedFields(_ shared: LogSharedFields) {
+        date = shared.timestamp
+        time = shared.timestamp
+        locationSelection = shared.location
+        newNote = shared.note
+        selectedPhotos = shared.photos
+    }
+
     private func autoSaveDraft() {
         if let onSave {
             onSave(draftState, selectedPhotos, nil, hasDraftChanges)
@@ -1914,15 +1922,15 @@ struct QuickLogView: View {
                         onLogged?()
                     },
                     onLeave: { shared, kind in
-                        date = shared.timestamp
-                        time = shared.timestamp
-                        locationSelection = shared.location
-                        newNote = shared.note
-                        selectedPhotos = shared.photos
+                        keepSharedFields(shared)
                         BuiltInCatalog.discardIfUnused(handoff.food, in: modelContext)
                         if kind == .dismiss {
                             handleClose(.dismiss, force: true)
                         }
+                    },
+                    onAutosave: { shared in
+                        keepSharedFields(shared)
+                        autoSaveDraft()
                     }
                 )
                 if handoff.food.type == .recipe {

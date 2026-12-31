@@ -619,21 +619,22 @@ struct LogRecipeView: View {
         )
     }
 
+    private var sharedFields: LogSharedFields {
+        LogSharedFields(
+            timestamp: combineDateAndTime(date: date, time: time),
+            location: locationSelection,
+            note: newNote,
+            photos: selectedPhotos,
+            state: try? JSONEncoder().encode(draftState)
+        )
+    }
+
     private func handleClose(_ kind: LeaveKind = .back) {
         guard !didFinishLogging, !isPhotoCoverShown else { return }
         didFinishLogging = true
 
         if let flow {
-            flow.onLeave(
-                LogSharedFields(
-                    timestamp: combineDateAndTime(date: date, time: time),
-                    location: locationSelection,
-                    note: newNote,
-                    photos: selectedPhotos,
-                    state: try? JSONEncoder().encode(draftState)
-                ),
-                kind
-            )
+            flow.onLeave(sharedFields, kind)
             return
         }
         if isResumedDraft {
@@ -671,8 +672,9 @@ struct LogRecipeView: View {
     }
 
     private func autoSaveDraft() {
-        guard flow == nil else { return }
-        if isResumedDraft || hasDraftChanges {
+        if let flow {
+            flow.onAutosave(sharedFields)
+        } else if isResumedDraft || hasDraftChanges {
             saveDraft()
         } else {
             DraftStore.delete(id: draftID, in: modelContext)

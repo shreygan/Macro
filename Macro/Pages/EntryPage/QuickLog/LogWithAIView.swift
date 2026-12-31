@@ -291,6 +291,12 @@ struct LogWithAIView: View {
         }
     }
 
+    private func autosaveRoutedPage(_ shared: LogSharedFields) {
+        routedState = shared.state
+        keepResultPhotos(shared.photos)
+        saveDraft()
+    }
+
     private func saveFromRoutedPage(_ shared: LogSharedFields, kind: LeaveKind) {
         routedState = shared.state
         keepResultPhotos(shared.photos)
@@ -534,7 +540,8 @@ struct LogWithAIView: View {
             savedState: routedState,
             subtitle: routedFood.flatMap { route?.subtitle(for: $0) },
             onLogged: { didFinish = true },
-            onLeave: saveFromRoutedPage
+            onLeave: saveFromRoutedPage,
+            onAutosave: autosaveRoutedPage
         )
     }
 

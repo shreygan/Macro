@@ -33,6 +33,7 @@ struct LogEntryFlow {
     var subtitle: String? = nil
     var onLogged: () -> Void
     var onLeave: (LogSharedFields, LeaveKind) -> Void
+    var onAutosave: (LogSharedFields) -> Void
 
     func restoredState<State: Decodable>(_ type: State.Type) -> State? {
         savedState.flatMap { try? JSONDecoder().decode(type, from: $0) }
@@ -828,21 +829,22 @@ struct LogEntryView: View {
         )
     }
 
+    private var sharedFields: LogSharedFields {
+        LogSharedFields(
+            timestamp: combineDateAndTime(date: date, time: time),
+            location: locationSelection,
+            note: newNote,
+            photos: selectedPhotos,
+            state: try? JSONEncoder().encode(draftState)
+        )
+    }
+
     private func handleClose(_ kind: LeaveKind = .back) {
         guard !didFinishLogging, !isPhotoCoverShown else { return }
         didFinishLogging = true
 
         if let flow {
-            flow.onLeave(
-                LogSharedFields(
-                    timestamp: combineDateAndTime(date: date, time: time),
-                    location: locationSelection,
-                    note: newNote,
-                    photos: selectedPhotos,
-                    state: try? JSONEncoder().encode(draftState)
-                ),
-                kind
-            )
+            flow.onLeave(sharedFields, kind)
             return
         }
         if isResumedDraft {
@@ -880,8 +882,9 @@ struct LogEntryView: View {
     }
 
     private func autoSaveDraft() {
-        guard flow == nil else { return }
-        if isResumedDraft || hasDraftChanges {
+        if let flow {
+            flow.onAutosave(sharedFields)
+        } else if isResumedDraft || hasDraftChanges {
             saveDraft()
         } else {
             DraftStore.delete(id: draftID, in: modelContext)
