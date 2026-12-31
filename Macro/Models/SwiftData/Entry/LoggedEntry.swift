@@ -2,7 +2,7 @@
 //  LoggedEntry.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 7/22/26.
+//  Created by Shrey Gangwar on 2026-07-22.
 //
 
 import Foundation
@@ -27,6 +27,8 @@ class LoggedEntry {
     var foodGroup: FoodGroupSource?
 
     var timestamp: Date = Date()
+    // Nothing reads this yet: it's saved from the start because older logs could never get it. Nil when unknown.
+    var timeZoneID: String?
 
     var storedLocation: EntryLocation?
     var needsLocationName: Bool = false
@@ -72,6 +74,7 @@ class LoggedEntry {
         category: CategorySource? = nil,
         foodGroup: FoodGroupSource? = nil,
         timestamp: Date = Date(),
+        timeZoneID: String? = TimeZone.current.identifier,
         location: EntryLocation? = nil,
         savedLocation: SavedLocation? = nil,
         loggedQuantity: Double,
@@ -95,6 +98,7 @@ class LoggedEntry {
         self.category = category
         self.foodGroup = foodGroup
         self.timestamp = timestamp
+        self.timeZoneID = timeZoneID
         self.storedLocation = location
         self.needsLocationName = location?.needsName ?? false
         self.savedLocation = savedLocation

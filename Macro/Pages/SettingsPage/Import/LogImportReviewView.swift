@@ -2,7 +2,7 @@
 //  LogImportReviewView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import SwiftData
@@ -582,6 +582,7 @@ struct LogImportReviewView: View {
             typeRawValue: draft.typeRawValue,
             parentEntry: parent,
             timestamp: draft.timestamp,
+            timeZoneID: draft.timeZoneID,
             loggedQuantity: draft.quantity,
             loggedUnit: draft.unit,
             calories: draft.calories,
@@ -613,6 +614,7 @@ struct LogImportReviewView: View {
         log.category = resolver.category(draft.category)
         log.foodGroup = resolver.foodGroup(draft.foodGroup)
         log.timestamp = draft.timestamp
+        log.timeZoneID = draft.timeZoneID ?? log.timeZoneID
         let saved = draft.location.flatMap { SavedLocation.matching($0, in: savedLocations) }
         var location = draft.location
         location?.savedLocationID = saved?.id

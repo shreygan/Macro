@@ -22,6 +22,8 @@ struct DraftScaleBase: Codable, Equatable {
     var unit: String
 }
 
+// Logs keep these for good, as AIOriginal. A new field has to be optional, or older ones stop decoding and
+// their AI version silently disappears.
 struct DraftIngredientSnapshot: Codable, Equatable {
     var foodItemID: UUID?
     var name: String

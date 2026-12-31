@@ -2,7 +2,7 @@
 //  LogCSV.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
@@ -20,6 +20,7 @@ enum LogCSV {
         case foodGroup = "Food Group"
         case date = "Date"
         case time = "Time"
+        case timeZone = "Time Zone"
         case location = "Location"
         case locationAddress = "Location Address"
         case latitude = "Latitude"
@@ -146,6 +147,7 @@ enum LogCSV {
             .category: entry.category?.category ?? "",
             .foodGroup: entry.foodGroup?.foodGroup ?? "",
             .date: LibraryCSV.format(entry.timestamp),
+            .timeZone: entry.timeZoneID ?? "",
             .location: entry.locationName ?? "",
             .locationAddress: entry.location?.address ?? "",
             .latitude: entry.location?.latitude.map { String($0) } ?? "",
@@ -529,6 +531,7 @@ enum LogCSV {
             note: note.isEmpty ? nil : note,
             displayOrder: Int(field(.order)) ?? 0
         )
+        draft.timeZoneID = TimeZone(identifier: field(.timeZone))?.identifier
         draft.hydration = hydration(field)
         draft.isAIEstimated = LibraryCSV.bool(field(.isAIEstimated))
         draft.aiDescription = field(.aiDescription).isEmpty ? nil : field(.aiDescription)

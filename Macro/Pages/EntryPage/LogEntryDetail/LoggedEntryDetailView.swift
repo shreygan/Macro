@@ -1484,6 +1484,7 @@ struct LoggedEntryDetailView: View {
                     typeRawValue: EntryType.ingredient.rawValue,
                     originalFoodItem: draft.ingredientItem,
                     timestamp: entry.timestamp,
+                    timeZoneID: entry.timeZoneID,
                     location: entry.location,
                     savedLocation: entry.savedLocation,
                     loggedQuantity:

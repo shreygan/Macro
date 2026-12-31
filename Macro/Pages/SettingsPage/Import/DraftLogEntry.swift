@@ -2,7 +2,7 @@
 //  DraftLogEntry.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
@@ -36,6 +36,7 @@ struct DraftLogEntry: Identifiable, Equatable {
     var aiAssumptions: String? = nil
     var aiOriginal: AIOriginal? = nil
     var isHiddenFromRecents = false
+    var timeZoneID: String? = nil
 
     var entryType: EntryType? { EntryType(rawValue: typeRawValue) }
 
