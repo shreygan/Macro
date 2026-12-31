@@ -1,6 +1,6 @@
 # AI estimation evals
 
-Real meals with known nutrition, used to tune the estimation prompt (see `Plans/ai-estimation.md`, Phase 2). The `.bundle` name makes Xcode copy this folder into Debug builds as one item; Release builds exclude it (`EXCLUDED_SOURCE_FILE_NAMES`), so it never ships. Run the evals from Settings → Debug → AI Evals.
+Real meals with known nutrition, used to tune the estimation prompt (see `Plans/notes/ai-estimation.md`, Phase 2). The `.bundle` name makes Xcode copy this folder into Debug builds as one item; Release builds exclude it (`EXCLUDED_SOURCE_FILE_NAMES`), so it never ships. Run the evals from Settings → Debug → AI Evals.
 
 ## Adding a meal
 1. Copy `meals/_template/` to `meals/<id>/` (kebab-case, e.g. `trader-joes-orange-chicken`).

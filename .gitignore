@@ -63,8 +63,9 @@ fastlane/test_output
 
 .claude
 
-# Local plans
+# Local plans and instructions
 Plans/
+/CLAUDE.md
 
 # Local extras
 Ω Extra/
