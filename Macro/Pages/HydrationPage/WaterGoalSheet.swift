@@ -160,8 +160,9 @@ struct WaterGoalSheet: View {
                     contentHeight = height
                 }
             }
+            .cancelsPressesOnScroll()
             .scrollBounceBehavior(.basedOnSize)
-            .ignoresSafeArea(.container, edges: .bottom)
+            .fittedSheetScrollBottom()
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.safeAreaInsets.top
             } action: { inset in

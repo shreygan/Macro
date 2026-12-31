@@ -66,6 +66,7 @@ struct ImportIssuesView: View {
                     }
                     .padding(.bottom)
                 }
+                .cancelsPressesOnScroll()
             }
             .navigationTitle("\(title) (\(issues.count))")
             .navigationBarTitleDisplayMode(.inline)

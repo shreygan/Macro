@@ -35,6 +35,7 @@ struct StorageView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
         }
         .navigationTitle("Storage")
         .navigationBarTitleDisplayMode(.inline)

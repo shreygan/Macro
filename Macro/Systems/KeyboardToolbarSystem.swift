@@ -325,9 +325,27 @@ final class KeyboardFieldRegistry {
 
 extension EnvironmentValues {
     @Entry var keyboardFieldRegistry: KeyboardFieldRegistry? = nil
+    @Entry var keyboardToolbarClearance: CGFloat = 0
+}
+
+private struct FittedSheetScrollBottomModifier: ViewModifier {
+    let isActive: Bool
+
+    @Environment(\.keyboardToolbarClearance) private var keyboardToolbarClearance
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(.container, edges: isActive && keyboardToolbarClearance == 0 ? .bottom : [])
+    }
 }
 
 extension View {
+    /// Lets a fitted sheet's scroll view run to the sheet's bottom edge. Only
+    /// while the keyboard is down: ignoring the container safe area would also
+    /// drop the clearance that keeps the focused input above the toolbar.
+    func fittedSheetScrollBottom(_ isActive: Bool = true) -> some View {
+        self.modifier(FittedSheetScrollBottomModifier(isActive: isActive))
+    }
+
     /// Attach this to the outermost container of any screen that has text inputs.
     /// Pass `insetsContent: false` alongside `keyboardAvoidingScrollView`, which
     /// reserves the room below the focused input itself.
@@ -386,6 +404,7 @@ struct KeyboardAvoidingScrollModifier: ViewModifier {
                 content
                     .frame(minHeight: proxy.size.height)
             }
+            .cancelsPressesOnScroll()
             .scrollDisabled(!alwaysScrollable && keyboardHeight == 0)
             .safeAreaPadding(
                 .bottom,
@@ -579,6 +598,7 @@ struct FloatingKeyboardModifier: ViewModifier {
             ScrollViewReader { scrollProxy in
                 content
                     .environment(\.keyboardFieldRegistry, registry)
+                    .environment(\.keyboardToolbarClearance, keyboardClearance)
                     .scrollDismissesKeyboard(.immediately)
                     .safeAreaPadding(.bottom, keyboardClearance)
                     .animation(

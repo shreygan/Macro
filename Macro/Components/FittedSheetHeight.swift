@@ -28,6 +28,7 @@ private struct FittedSheetHeightUpdater: UIViewControllerRepresentable {
     final class Controller: UIViewController {
         private static let detentID = UISheetPresentationController.Detent.Identifier("fittedHeight")
         private var appliedHeight: CGFloat?
+        private weak var appliedSheet: UISheetPresentationController?
 
         var height: CGFloat? {
             didSet { apply() }
@@ -50,8 +51,12 @@ private struct FittedSheetHeightUpdater: UIViewControllerRepresentable {
         }
 
         private func applyNow() {
-            guard let height, height != appliedHeight, let sheet = sheetPresentationController else { return }
+            guard let height, let sheet = sheetPresentationController else { return }
+            let isApplied =
+                height == appliedHeight && sheet === appliedSheet && sheet.selectedDetentIdentifier == Self.detentID
+            guard !isApplied else { return }
             appliedHeight = height
+            appliedSheet = sheet
             sheet.animateChanges {
                 sheet.detents = [.custom(identifier: Self.detentID) { _ in height }]
                 sheet.selectedDetentIdentifier = Self.detentID

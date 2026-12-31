@@ -46,6 +46,7 @@ struct DrinkIconSheet: View {
                     .scrollTargetLayout()
                     .padding(.bottom)
                 }
+                .cancelsPressesOnScroll()
                 .scrollPosition($scrollPosition)
                 .safeAreaBar(edge: .top) {
                     colorCard

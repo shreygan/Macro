@@ -144,6 +144,7 @@ struct BackupRestoreView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
             .withCustomKeyboardToolbar()
         }
         .navigationTitle("Restore Backup")

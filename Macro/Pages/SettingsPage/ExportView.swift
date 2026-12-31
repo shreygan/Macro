@@ -185,6 +185,7 @@ struct ExportView: View {
                 }
                 .padding(.bottom)
             }
+            .cancelsPressesOnScroll()
             .withCustomKeyboardToolbar()
         }
         .navigationTitle("Export Data")
