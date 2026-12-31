@@ -2,7 +2,7 @@
 //  AddEntryView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/10/26.
+//  Created by Shrey Gangwar on 2026-05-10.
 //
 
 import SwiftData
@@ -24,6 +24,8 @@ struct AddEntryView: View {
     var offersLogNow: Bool
     var isDuplicate: Bool
     var onCreate: ((FoodItem) -> Void)?
+    var matchingLogsLike: LoggedEntry?
+    @State private var earlierLogIDs: [UUID]?
 
     @Query(sort: \EntrySource.displayOrder) var savedSources: [EntrySource]
     @Query(sort: \CategorySource.displayOrder) var savedCategories:
@@ -50,6 +52,8 @@ struct AddEntryView: View {
     @State private var servingWeightUnit: String = "g"
 
     @State private var isAIEstimated: Bool = false
+    @State private var aiDescription = ""
+    @State private var aiAssumptions: [String] = []
 
     @State private var calorieValue: String = ""
     @State private var proteinValue: String = ""
@@ -83,6 +87,16 @@ struct AddEntryView: View {
     private let pinsDrinkByDefault: Bool
     @State private var dismissedSuggestionName: String?
     @State private var nameMatches: [NameSuggestions.Match] = []
+    @State private var linksEarlierLogs = true
+    @State private var labelScanner = LabelScanner()
+    @State private var macroEstimator = MacroEstimator()
+    @State private var pendingLabelScan: LabelScanResult?
+    @State private var labelScanNotes: [String] = []
+    @State private var labelScanFellBack = false
+    @State private var labelScanPhotos: [LabelScanPhoto] = []
+    @State private var scannedUnitPlurals: [String: String] = [:]
+    @State private var showsEstimateMacros = false
+    @State private var pendingFoodEstimate: PendingFoodEstimate?
 
     init(
         entryType: EntryType,
@@ -93,8 +107,10 @@ struct AddEntryView: View {
         prefill: AddEntryDraftState? = nil,
         pinsDrink: Bool = false,
         duplicateOf: UUID? = nil,
+        matchingLogsLike: LoggedEntry? = nil,
         onCreate: ((FoodItem) -> Void)? = nil
     ) {
+        self.matchingLogsLike = matchingLogsLike
         self.entryType = entryType
         self.isPushedView = isPushedView
         self.onSelectInstantly = onSelectInstantly
@@ -126,6 +142,8 @@ struct AddEntryView: View {
             _servingWeight = State(initialValue: state.servingWeight)
             _servingWeightUnit = State(initialValue: state.servingWeightUnit)
             _isAIEstimated = State(initialValue: state.isAIEstimated)
+            _aiDescription = State(initialValue: state.aiDescription ?? "")
+            _aiAssumptions = State(initialValue: state.aiAssumptions ?? [])
             _calorieValue = State(initialValue: state.macros.calories)
             _proteinValue = State(initialValue: state.macros.protein)
             _carbsValue = State(initialValue: state.macros.carbs)
@@ -139,6 +157,9 @@ struct AddEntryView: View {
             if let drink = state.drink {
                 _drinkForm = State(initialValue: drink)
             }
+            _labelScanNotes = State(initialValue: state.labelScanNotes ?? [])
+            _labelScanFellBack = State(initialValue: state.labelScanFellBack ?? false)
+            _scannedUnitPlurals = State(initialValue: state.labelScanUnitPlurals ?? [:])
         }
     }
 
@@ -172,7 +193,12 @@ struct AddEntryView: View {
             customServingSize: customServingSize,
             stickyNote: stickyNote,
             defaultLocation: defaultLocation,
-            drink: isDrink && !drinkForm.isPristine ? drinkForm : nil
+            drink: isDrink && !drinkForm.isPristine ? drinkForm : nil,
+            aiDescription: aiDescription.isEmpty ? nil : aiDescription,
+            aiAssumptions: aiAssumptions.isEmpty ? nil : aiAssumptions,
+            labelScanNotes: labelScanNotes.isEmpty ? nil : labelScanNotes,
+            labelScanFellBack: labelScanFellBack ? true : nil,
+            labelScanUnitPlurals: scannedUnitPlurals.isEmpty ? nil : scannedUnitPlurals
         )
     }
 
@@ -246,6 +272,8 @@ struct AddEntryView: View {
         servingWeight = state.servingWeight
         servingWeightUnit = state.servingWeightUnit
         isAIEstimated = state.isAIEstimated
+        aiDescription = state.aiDescription ?? ""
+        aiAssumptions = state.aiAssumptions ?? []
         calorieValue = state.macros.calories
         proteinValue = state.macros.protein
         carbsValue = state.macros.carbs
@@ -254,10 +282,340 @@ struct AddEntryView: View {
         isCustomDefaultServing = state.isCustomDefaultServing
         customServingSize = state.customServingSize
         drinkForm = state.drink ?? DrinkFormState(unit: unit, isPinned: drinkForm.isPinned)
+        labelScanNotes = []
+        labelScanFellBack = false
+        labelScanPhotos = []
+        scannedUnitPlurals = [:]
+        labelScanner.cancel()
+        macroEstimator.cancel()
         filledDetails = Self.details(of: state)
         copiedItem = state
         filledFromID = food.id
         dismissedSuggestionName = name
+    }
+
+    private static func isTyped(_ value: String, over filled: String) -> Bool {
+        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value != filled
+    }
+
+    private var macrosAreTyped: Bool {
+        let filled = filledDetails.macros
+        return Self.isTyped(calorieValue, over: filled.calories)
+            || Self.isTyped(proteinValue, over: filled.protein)
+            || Self.isTyped(carbsValue, over: filled.carbs)
+            || Self.isTyped(fatValue, over: filled.fat)
+            || Self.isTyped(fiberValue, over: filled.fiber)
+    }
+
+    private var drinkNutritionIsTyped: Bool {
+        let base = filledDetails.drink ?? DrinkFormState(unit: drinkForm.unit)
+        return Self.isTyped(drinkForm.caffeine, over: base.caffeine)
+            || Self.isTyped(drinkForm.abv, over: base.abv)
+            || (drinkForm.isOn(.nutrition) && macrosAreTyped)
+    }
+
+    private var scanFieldsAreTyped: Bool {
+        let filled = filledDetails
+        if isDrink {
+            let base = filled.drink ?? DrinkFormState(unit: drinkForm.unit)
+            return Self.isTyped(drinkForm.volume, over: base.volume)
+                || Self.isTyped(drinkForm.servingName, over: base.servingName)
+                || drinkNutritionIsTyped
+        }
+        return Self.isTyped(servingSize, over: filled.servingSize)
+            || Self.isTyped(servingSizeUnit, over: filled.servingSizeUnit)
+            || Self.isTyped(servingWeight, over: filled.servingWeight)
+            || macrosAreTyped
+    }
+
+    private var servingUnitOptions: [String] {
+        let units = servingUnits.map(\.unit)
+        guard scannedUnitPlurals[servingSizeUnit] != nil, !units.contains(servingSizeUnit) else { return units }
+        return units + [servingSizeUnit]
+    }
+
+    private func handleLabelScan(_ result: LabelScanResult) {
+        if scanFieldsAreTyped {
+            pendingLabelScan = result
+        } else {
+            applyLabelScan(result)
+        }
+    }
+
+    private func applyLabelScan(_ result: LabelScanResult) {
+        let fill = result.fill
+        func text(_ value: Double?) -> String { value.map { EntryHelper.format($0) } ?? "" }
+        withAnimation(.snappy) {
+            if isDrink {
+                var form = drinkForm
+                if fill.servingWeightUnit == VolumeUnit.milliliters.rawValue, let milliliters = fill.servingWeight {
+                    form.volume = DrinkFormState.text(forML: milliliters, unit: form.unit)
+                    form.exactVolumeML = milliliters
+                }
+                if let unit = fill.servingUnit, unit != "serving" {
+                    form.servingName = unit.capitalized
+                }
+                if fill.hasNutrition { form.add(.nutrition) }
+                if let caffeine = fill.caffeine {
+                    form.add(.caffeine)
+                    form.caffeine = EntryHelper.format(caffeine)
+                }
+                if let abv = fill.abv {
+                    form.add(.alcohol)
+                    form.abv = EntryHelper.format(abv)
+                    form.isCustomABV = AlcoholStrength.matching(abv) == nil
+                }
+                drinkForm = form
+            } else {
+                servingSize = EntryHelper.format(fill.servingAmount ?? 1)
+                servingSizeUnit = fill.servingUnit ?? "serving"
+                servingWeight = text(fill.servingWeight)
+                servingWeightUnit = fill.servingWeightUnit ?? "g"
+            }
+            calorieValue = text(fill.calories)
+            proteinValue = text(fill.protein)
+            carbsValue = text(fill.carbs)
+            fatValue = text(fill.fat)
+            fiberValue = text(fill.fiber)
+            isAIEstimated = false
+            aiDescription = ""
+            aiAssumptions = []
+            labelScanNotes = scanNotes(for: result)
+            labelScanFellBack = result.fallbackReason != nil
+            labelScanPhotos = result.photos
+        }
+        if let unit = fill.servingUnit, let plural = fill.servingPlural {
+            scannedUnitPlurals[unit] = plural
+        }
+
+        var details = filledDetails
+        let state = draftState
+        details.servingSize = state.servingSize
+        details.servingSizeUnit = state.servingSizeUnit
+        details.servingWeight = state.servingWeight
+        details.servingWeightUnit = state.servingWeightUnit
+        details.macros = state.macros
+        details.isAIEstimated = false
+        details.aiDescription = nil
+        details.aiAssumptions = nil
+        details.drink = state.drink
+        details.labelScanNotes = state.labelScanNotes
+        details.labelScanFellBack = state.labelScanFellBack
+        details.labelScanUnitPlurals = state.labelScanUnitPlurals
+        filledDetails = details
+    }
+
+    private func conversionText(_ conversion: LabelConversion) -> String {
+        switch conversion {
+        case .fiberAddedToCarbs:
+            String(localized: "Carbs include fiber, which this label lists separately.")
+        case .kjToKcal:
+            String(localized: "Calories were converted from kJ.")
+        case .per100g:
+            servingWeightUnit == VolumeUnit.milliliters.rawValue || isDrink
+                ? String(localized: "This label only lists values per 100 ml, so the serving is 100 ml.")
+                : String(localized: "This label only lists values per 100 g, so the serving is 100 g.")
+        case .sizeFromPackage:
+            String(localized: "The serving size comes from the front of the package.")
+        }
+    }
+
+    private func scanNotes(for result: LabelScanResult) -> [String] {
+        let fill = result.fill
+        var notes: [String] = []
+        if let reason = result.fallbackReason {
+            let because: String =
+                switch reason {
+                case .offline: String(localized: "Read on your device because you're offline.")
+                case .quotaReached: String(localized: "Read on your device because today's AI limit was reached.")
+                case .rateLimited: String(localized: "Read on your device because of too many AI requests.")
+                case .timedOut: String(localized: "Read on your device because Private Cloud Compute took too long.")
+                default: String(localized: "Read on your device because Private Cloud Compute is unavailable.")
+                }
+            notes.append(because)
+        }
+        notes += fill.conversions.map(conversionText)
+        var missing: [String] = []
+        if isDrink, fill.servingWeight == nil || fill.servingWeightUnit != VolumeUnit.milliliters.rawValue {
+            missing.append(String(localized: "Volume"))
+        }
+        let nutrients: [(Double?, String)] = [
+            (fill.calories, String(localized: "Calories")),
+            (fill.protein, String(localized: "Protein")),
+            (fill.carbs, String(localized: "Carbs")),
+            (fill.fat, String(localized: "Fat")),
+            (fill.fiber, String(localized: "Fiber")),
+        ]
+        missing += nutrients.filter { $0.0 == nil }.map(\.1)
+        if !missing.isEmpty {
+            notes.append(String(localized: "Not found on the label: \(missing.formatted(.list(type: .and)))."))
+        }
+        return notes
+    }
+
+    private var labelScanCardNotes: [String] {
+        guard labelScanFellBack, let first = labelScanNotes.first else { return labelScanNotes }
+        let check =
+            labelScanPhotos.isEmpty
+            ? String(localized: "Check the values against the label.")
+            : String(localized: "Check the values against the photos.")
+        return [first + " " + check] + labelScanNotes.dropFirst()
+    }
+
+    @ViewBuilder
+    private var labelScanCard: some View {
+        if !labelScanNotes.isEmpty || !labelScanPhotos.isEmpty {
+            LabelScanCard(photos: labelScanPhotos, notes: labelScanCardNotes)
+                .padding([.top, .leading, .trailing])
+                .transition(.opacity)
+        }
+    }
+
+    private var foodEstimateRequest: FoodEstimateRequest {
+        let trimmedSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        var request = FoodEstimateRequest(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            source: trimmedSource.isEmpty ? nil : trimmedSource,
+            isDrink: isDrink,
+            details: aiDescription
+        )
+        if isDrink {
+            let servingName = drinkForm.servingName.trimmingCharacters(in: .whitespacesAndNewlines)
+            request.servingUnit = servingName.isEmpty ? "serving" : servingName.lowercased()
+            request.servingWeight = drinkForm.servingVolumeML
+            request.servingWeightUnit = VolumeUnit.milliliters.rawValue
+        } else {
+            request.servingAmount = Double(servingSize.replacingOccurrences(of: ",", with: ".")) ?? 1
+            request.servingUnit = servingSizeUnit.isEmpty ? "serving" : servingSizeUnit
+            request.servingWeight = Double(servingWeight.replacingOccurrences(of: ",", with: "."))
+            request.servingWeightUnit = servingWeightUnit
+        }
+        return request
+    }
+
+    private var foodEstimateServingText: String {
+        guard isDrink else { return foodEstimateRequest.servingText }
+        let servingName = drinkForm.servingName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = servingName.isEmpty ? String(localized: "1 serving") : servingName
+        let volume = drinkForm.volume.trimmingCharacters(in: .whitespacesAndNewlines)
+        return volume.isEmpty ? name : "\(name) (\(volume) \(drinkForm.unit.rawValue))"
+    }
+
+    private var estimateFieldsAreTyped: Bool {
+        isDrink ? drinkNutritionIsTyped : macrosAreTyped
+    }
+
+    private func handleFoodEstimate(_ estimate: FoodEstimate, details: String) {
+        let pending = PendingFoodEstimate(estimate: estimate, details: details)
+        if estimateFieldsAreTyped {
+            pendingFoodEstimate = pending
+        } else {
+            applyFoodEstimate(pending)
+        }
+    }
+
+    private func applyFoodEstimate(_ pending: PendingFoodEstimate) {
+        let estimate = pending.estimate
+        let hadWeight = foodEstimateRequest.servingWeight != nil
+        func macro(_ value: Double) -> String { EntryHelper.format((value * 10).rounded() / 10) }
+        withAnimation(.snappy) {
+            if isDrink {
+                var form = drinkForm
+                if !hadWeight, estimate.servingGrams > 0 {
+                    form.volume = DrinkFormState.text(forML: estimate.servingGrams, unit: form.unit)
+                    form.exactVolumeML = estimate.servingGrams
+                }
+                if estimate.macros.calories > 0 || estimate.protein > 0 || estimate.carbs > 0 || estimate.fat > 0 {
+                    form.add(.nutrition)
+                }
+                if estimate.caffeineMg > 0 {
+                    form.add(.caffeine)
+                    form.caffeine = EntryHelper.format(estimate.caffeineMg.rounded())
+                }
+                if estimate.abvPercent > 0 {
+                    form.add(.alcohol)
+                    form.abv = EntryHelper.formatMacroField(estimate.abvPercent)
+                    form.isCustomABV = AlcoholStrength.matching(estimate.abvPercent) == nil
+                }
+                drinkForm = form
+            } else if !hadWeight, estimate.servingGrams > 0 {
+                servingWeight = EntryHelper.format(estimate.servingGrams.rounded())
+                servingWeightUnit = "g"
+            }
+            calorieValue = EntryHelper.format(estimate.calories.rounded())
+            proteinValue = macro(estimate.protein)
+            carbsValue = macro(estimate.carbs)
+            fatValue = macro(estimate.fat)
+            fiberValue = macro(estimate.fiber)
+            isAIEstimated = true
+            aiDescription = pending.details
+            aiAssumptions = Self.estimateAssumptions(estimate, servingGuessed: !hadWeight, isDrink: isDrink)
+            labelScanNotes = []
+            labelScanFellBack = false
+            labelScanPhotos = []
+        }
+
+        var details = filledDetails
+        let state = draftState
+        details.servingWeight = state.servingWeight
+        details.servingWeightUnit = state.servingWeightUnit
+        details.macros = state.macros
+        details.isAIEstimated = true
+        details.aiDescription = state.aiDescription
+        details.aiAssumptions = state.aiAssumptions
+        details.drink = state.drink
+        details.labelScanNotes = nil
+        details.labelScanFellBack = nil
+        filledDetails = details
+    }
+
+    static func estimateAssumptions(_ estimate: FoodEstimate, servingGuessed: Bool, isDrink: Bool) -> [String] {
+        guard servingGuessed else { return estimate.assumptions }
+        let amount = Int(estimate.servingGrams.rounded())
+        let unit = isDrink ? "ml" : "g"
+        guard amount > 0 else { return estimate.assumptions }
+        let sizePattern = try? Regex("\\b\(amount)\\s*(g|ml|grams)\\b").ignoresCase()
+        let mentionsSize = { (text: String) in sizePattern.map { text.contains($0) } ?? false }
+        let serving = estimate.serving.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = mentionsSize(serving) ? serving : "\(serving) (\(amount) \(unit))"
+        let line = String(localized: "Serving estimated as \(shown)")
+        return [line] + estimate.assumptions.filter { !mentionsSize($0) }
+    }
+
+    private var aiEstimateIssue: String? {
+        MacroSanityCheck.issue(
+            for: MacroSanityCheck.Values(
+                calories: calorieValue,
+                protein: proteinValue,
+                carbs: carbsValue,
+                fat: fatValue,
+                fiber: fiberValue,
+                weight: isDrink
+                    ? drinkForm.servingVolumeML
+                    : Double(servingWeight.replacingOccurrences(of: ",", with: ".")),
+                weightUnit: isDrink ? VolumeUnit.milliliters.rawValue : servingWeightUnit
+            ),
+            wording: .estimate
+        )
+    }
+
+    @ViewBuilder
+    private var aiEstimateCard: some View {
+        if isAIEstimated, !aiDescription.isEmpty || !aiAssumptions.isEmpty {
+            let hasSource = !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            Card("AI Estimate") {
+                EstimateDetails(
+                    userDescription: aiDescription.isEmpty ? nil : aiDescription,
+                    issue: aiEstimateIssue,
+                    assumptions: aiAssumptions,
+                    tip: hasSource && NutritionEstimator.shared.showsAIFeatures
+                        ? String(localized: "Have the package? Scan the label for exact values.")
+                        : nil
+                )
+            }
+            .padding([.top, .leading, .trailing])
+            .transition(.opacity)
+        }
     }
 
     private var canClearForm: Bool {
@@ -277,6 +635,8 @@ struct AddEntryView: View {
         servingWeight = empty.servingWeight
         servingWeightUnit = empty.servingWeightUnit
         isAIEstimated = empty.isAIEstimated
+        aiDescription = ""
+        aiAssumptions = []
         calorieValue = empty.macros.calories
         proteinValue = empty.macros.protein
         carbsValue = empty.macros.carbs
@@ -286,6 +646,12 @@ struct AddEntryView: View {
         customServingSize = empty.customServingSize
         stickyNote = empty.stickyNote
         drinkForm = DrinkFormState(unit: unit, isPinned: pinsDrinkByDefault)
+        labelScanNotes = []
+        labelScanFellBack = false
+        labelScanPhotos = []
+        scannedUnitPlurals = [:]
+        labelScanner.cancel()
+        macroEstimator.cancel()
         filledDetails = Self.details(of: empty)
         copiedItem = nil
         filledFromID = nil
@@ -301,6 +667,7 @@ struct AddEntryView: View {
 
     @discardableResult
     private func saveDraft() -> Bool {
+        guard !isResumedDraft || DraftStore.exists(id: draftID, in: modelContext) else { return false }
         let state = draftState
         guard state != .empty else {
             DraftStore.delete(id: draftID, in: modelContext)
@@ -324,6 +691,8 @@ struct AddEntryView: View {
     }
 
     private func handleClose() {
+        labelScanner.close()
+        macroEstimator.close()
         guard isDraftEnabled && !didFinishAdding else { return }
         didFinishAdding = true
 
@@ -503,6 +872,7 @@ struct AddEntryView: View {
                     (servingUnits.map { $0.displayOrder }.max() ?? 0) + 1
                 let newUnit = ServingSizeUnit(
                     unit: trimmedUnit,
+                    pluralVariant: scannedUnitPlurals[trimmedUnit],
                     displayOrder: nextOrder
                 )
                 modelContext.insert(newUnit)
@@ -548,9 +918,18 @@ struct AddEntryView: View {
             stickyNote: resolvedStickyNote
         )
 
+        newEntry.setAIDetails(description: aiDescription, assumptions: aiAssumptions)
         modelContext.insert(newEntry)
         if isDrink {
             drinkForm.apply(to: newEntry, in: modelContext)
+        }
+
+        if linksEarlierLogs {
+            let ids = earlierLogIDs ?? []
+            let logs = (try? modelContext.fetch(
+                FetchDescriptor<LoggedEntry>(predicate: #Predicate { ids.contains($0.id) })
+            )) ?? []
+            LibrarylessLogMatcher.link(logs, to: newEntry)
         }
 
         DraftStore.delete(id: draftID, in: modelContext, save: false)
@@ -701,8 +1080,21 @@ struct AddEntryView: View {
                             carbs: $carbsValue,
                             fat: $fatValue,
                             fiber: $fiberValue,
-                            isAIEstimated: $isAIEstimated
+                            isAIEstimated: $isAIEstimated,
+                            labelScanner: labelScanner,
+                            labelScanPhotos: labelScanPhotos,
+                            onLabelScan: handleLabelScan,
+                            estimateName: name,
+                            macroEstimator: macroEstimator,
+                            onEstimateMacros: {
+                                UIApplication.shared.dismissKeyboard()
+                                showsEstimateMacros = true
+                            }
                         )
+
+                        labelScanCard
+
+                        aiEstimateCard
 
                         Card {
                             RowGroup(.divider) {
@@ -723,7 +1115,7 @@ struct AddEntryView: View {
                                     keyboardType: .decimalPad
                                 )
                                 DropdownPill(
-                                    options: servingUnits.map { $0.unit },
+                                    options: servingUnitOptions,
                                     selection: $servingSizeUnit
                                 )
                             }
@@ -786,8 +1178,30 @@ struct AddEntryView: View {
                                 isOn: $isAIEstimated
                             )
                         }
+
+                        if NutritionEstimator.shared.showsAIFeatures {
+                            Divider()
+                                .padding(.horizontal, 16)
+
+                            ScanLabelRow(
+                                scanner: labelScanner,
+                                scannedPhotos: labelScanPhotos,
+                                topPadding: 16,
+                                bottomPadding: 0,
+                                onResult: handleLabelScan
+                            )
+
+                            EstimateMacrosRow(name: name, estimator: macroEstimator) {
+                                UIApplication.shared.dismissKeyboard()
+                                showsEstimateMacros = true
+                            }
+                        }
                     }
                     .padding([.top, .leading, .trailing])
+
+                    labelScanCard
+
+                    aiEstimateCard
 
                     Card {
                         RowGroup(.divider) {
@@ -810,6 +1224,17 @@ struct AddEntryView: View {
                         }
                     }
                     .padding([.top, .leading, .trailing])
+
+                    if let earlierLogIDs, !earlierLogIDs.isEmpty {
+                        Card {
+                            ToggleRow(
+                                title: "Link Other Logs",
+                                subtitle: LibrarylessLogMatcher.matchCountText(earlierLogIDs.count),
+                                isOn: $linksEarlierLogs
+                            )
+                        }
+                        .padding([.top, .leading, .trailing])
+                    }
                     }
 
                     Spacer()
@@ -945,6 +1370,47 @@ struct AddEntryView: View {
                 replacesSource: ReplaceDetailsMessage.replaces(typedSource, with: match.food)
             )
         }
+        .alert(
+            "Replace Details?",
+            isPresented: Binding(
+                get: { pendingLabelScan != nil },
+                set: { if !$0 { pendingLabelScan = nil } }
+            ),
+            presenting: pendingLabelScan
+        ) { result in
+            Button("Replace", role: .destructive) { applyLabelScan(result) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                isDrink
+                    ? "Your serving size and nutrition will be replaced with the ones read from the label."
+                    : "Your serving and macros will be replaced with the ones read from the label."
+            )
+        }
+        .alert(
+            "Replace Details?",
+            isPresented: Binding(
+                get: { pendingFoodEstimate != nil },
+                set: { if !$0 { pendingFoodEstimate = nil } }
+            ),
+            presenting: pendingFoodEstimate
+        ) { pending in
+            Button("Replace", role: .destructive) { applyFoodEstimate(pending) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                isDrink
+                    ? "Your nutrition will be replaced with the AI estimate."
+                    : "Your macros will be replaced with the AI estimate."
+            )
+        }
+        .estimateMacrosSheet(
+            isPresented: $showsEstimateMacros,
+            estimator: macroEstimator,
+            request: foodEstimateRequest,
+            servingText: foodEstimateServingText,
+            onEstimate: handleFoodEstimate
+        )
         .sheet(isPresented: $showsStartFrom, onDismiss: selectNameAfterPick) {
             StartFromPickerView(
                 type: entryType,
@@ -963,6 +1429,9 @@ struct AddEntryView: View {
                 || ((try? modelContext.fetchCount(FoodItem.descriptor(for: entryType))) ?? 0) > 0
             if let unit = users.first?.volumeUnit, drinkForm.isPristine, drinkForm.unit != unit {
                 drinkForm = DrinkFormState(unit: unit, isPinned: drinkForm.isPinned)
+            }
+            if earlierLogIDs == nil, let matchingLogsLike {
+                earlierLogIDs = LibrarylessLogMatcher.earlierLogs(like: matchingLogsLike, in: modelContext).map(\.id)
             }
         }
         .onLeave { handleClose() }
@@ -987,4 +1456,9 @@ struct AddEntryView: View {
 
 #Preview {
     AddEntryView(entryType: .ingredient)
+}
+
+struct PendingFoodEstimate {
+    var estimate: FoodEstimate
+    var details: String
 }
