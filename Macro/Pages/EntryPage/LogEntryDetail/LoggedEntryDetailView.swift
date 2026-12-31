@@ -2,7 +2,7 @@
 //  LoggedEntryDetailView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 8/3/26.
+//  Created by Shrey Gangwar on 2026-08-03.
 //
 
 import SwiftData
@@ -986,7 +986,7 @@ struct LoggedEntryDetailView: View {
                 AddEntryView(
                     entryType: entry.libraryEntryType,
                     offersLogNow: true,
-                    prefill: entry.addEntryPrefill,
+                    prefill: entry.addEntryPrefill(unit: volumeUnit),
                     matchingLogsLike: entry,
                     onCreate: linkToLibrary
                 )

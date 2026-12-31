@@ -2,7 +2,7 @@
 //  HomeView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -727,7 +727,7 @@ struct HomeView: View {
                     AddEntryView(
                         entryType: entry.libraryEntryType,
                         offersLogNow: true,
-                        prefill: entry.addEntryPrefill,
+                        prefill: entry.addEntryPrefill(unit: users.first?.volumeUnit ?? .localeDefault),
                         matchingLogsLike: entry,
                         onCreate: { food in link(entry, to: food) }
                     )

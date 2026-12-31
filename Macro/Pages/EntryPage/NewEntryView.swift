@@ -2,7 +2,7 @@
 //  NewEntryView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -853,6 +853,8 @@ private struct ResumedDraftView: View {
 }
 
 private struct NewEntrySheets: ViewModifier {
+    @Environment(\.volumeUnit) private var volumeUnit
+
     @Binding var drinkToLog: FoodItem?
     @Binding var showReorderFavoritesSheet: Bool
     @Binding var entryToAddToLibrary: LoggedEntry?
@@ -894,7 +896,7 @@ private struct NewEntrySheets: ViewModifier {
                     } else {
                         AddEntryView(
                             entryType: entry.libraryEntryType,
-                            prefill: entry.addEntryPrefill,
+                            prefill: entry.addEntryPrefill(unit: volumeUnit),
                             matchingLogsLike: entry,
                             onCreate: { food in onLink(entry, food) }
                         )

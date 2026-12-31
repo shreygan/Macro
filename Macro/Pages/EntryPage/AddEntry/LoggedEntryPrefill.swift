@@ -2,7 +2,7 @@
 //  LoggedEntryPrefill.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
@@ -49,7 +49,7 @@ extension LoggedEntry {
         originalFoodItem = food
     }
 
-    var addEntryPrefill: AddEntryDraftState {
+    func addEntryPrefill(unit: VolumeUnit) -> AddEntryDraftState {
         let serving = prefillServing
         var state = AddEntryDraftState(
             name: name,
@@ -78,13 +78,12 @@ extension LoggedEntry {
             state.aiAssumptions = assumptions.isEmpty ? nil : assumptions
         }
         if libraryEntryType == .drink, volumeML > 0 {
-            state.drink = drinkFormPrefill
+            state.drink = drinkFormPrefill(unit: unit)
         }
         return state
     }
 
-    private var drinkFormPrefill: DrinkFormState {
-        let unit = VolumeUnit.localeDefault
+    private func drinkFormPrefill(unit: VolumeUnit) -> DrinkFormState {
         var form = DrinkFormState(unit: unit)
         form.volume = DrinkFormState.text(forML: volumeML, unit: unit)
         form.exactVolumeML = volumeML
