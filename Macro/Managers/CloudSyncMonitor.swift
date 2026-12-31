@@ -2,7 +2,7 @@
 //  CloudSyncMonitor.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/16/26.
+//  Created by Shrey Gangwar on 2026-10-16.
 //
 
 import CloudKit
@@ -13,7 +13,12 @@ import SwiftData
 
 @Observable
 final class CloudSyncMonitor {
-    static let containerIdentifier = "iCloud.Shreyanka.Macro"
+    static let containerIdentifier: String = {
+        guard let identifier = Bundle.main.object(forInfoDictionaryKey: "ICloudContainer") as? String else {
+            fatalError("ICloudContainer is missing from Info.plist")
+        }
+        return identifier
+    }()
     private static let syncZoneName = "com.apple.coredata.cloudkit.zone"
     private static let lastUploadKey = "CloudSyncMonitor.lastUpload"
     private static let lastDownloadKey = "CloudSyncMonitor.lastDownload"
