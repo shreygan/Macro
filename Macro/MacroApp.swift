@@ -2,7 +2,7 @@
 //  MacroApp.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 4/14/26.
+//  Created by Shrey Gangwar on 2026-04-14.
 //
 
 import SwiftData
@@ -28,7 +28,7 @@ struct MacroApp: App {
         let modelConfiguration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false,
-            cloudKitDatabase: .private("iCloud.Shreyanka.Macro")
+            cloudKitDatabase: .private(CloudSyncMonitor.containerIdentifier)
         )
 
         do {

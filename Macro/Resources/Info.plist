@@ -22,6 +22,8 @@
 			</dict>
 		</dict>
 	</array>
+	<key>ICloudContainer</key>
+	<string>$(ICLOUD_CONTAINER)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.Shreyanka.Macro.automaticBackup</string>
