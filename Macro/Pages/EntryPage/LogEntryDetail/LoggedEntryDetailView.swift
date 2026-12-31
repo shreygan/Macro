@@ -1474,7 +1474,9 @@ struct LoggedEntryDetailView: View {
             // Child entries store the amounts actually eaten, so scale the
             // per-recipe drafts by the current portion
             let multiplier = activeMultiplier
-            let estimateScale = entry.originalFoodItem == nil ? multiplier / entry.portionCount : 1
+            // A portion of 0 would leave the AI version with nothing to bring back.
+            let estimateScale =
+                entry.originalFoodItem == nil && multiplier > 0 ? multiplier / entry.portionCount : 1
             entry.childEntries = draftIngredients.enumerated().map {
                 index, draft in
                 let child = LoggedEntry(
