@@ -2,7 +2,7 @@
 //  AIEstimateJobs.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/27/26.
+//  Created by Shrey Gangwar on 2026-10-27.
 //
 
 import SwiftData
@@ -102,9 +102,6 @@ final class AIEstimateJobs {
             request.photoText = await photoText
             let entryRoute = await route
             let prompt = MealPrompt(entryRoute.kind)
-            print(
-                "[Estimate] route \(entryRoute.kind.rawValue) → \(prompt.version) | \(entryRoute.duration) | \(entryRoute.fallback?.title ?? entryRoute.reason ?? "-")"
-            )
             guard !Task.isCancelled else { return }
             do throws(EstimatorError) {
                 let result = try await estimator.estimateMeal(request, prompt: prompt, using: .cloud, greedy: true)
