@@ -8,7 +8,7 @@
 import SwiftData
 import SwiftUI
 
-enum FoodSortOption {
+enum FoodSortOption: String {
     case name
     case dateAdded
     case lastLogged
@@ -89,8 +89,8 @@ struct LibraryView<Header: View>: View {
     @State private var selectedFood: FoodItem?
     @State private var searchText = ""
 
-    @State private var sortOption: FoodSortOption
-    @State private var sortDescending: Bool = true
+    @AppStorage private var sortOption: FoodSortOption
+    @AppStorage private var sortDescending: Bool
     @State private var logStats: [UUID: FoodLogStats] = [:]
     @State private var recipeStats: [UUID: FoodRecipeStats] = [:]
 
@@ -289,8 +289,14 @@ struct LibraryView<Header: View>: View {
         let initialTypes: Set<String> =
             defaultType == .all ? [] : [defaultType.displayName]
         self._selectedTypes = State(initialValue: initialTypes)
-        self._sortOption = State(
-            initialValue: isTabRoot ? .lastLogged : .lastUsedInRecipe
+        let sortKey = isTabRoot ? SortPreferences.library : SortPreferences.ingredientPicker
+        self._sortOption = AppStorage(
+            wrappedValue: isTabRoot ? .lastLogged : .lastUsedInRecipe,
+            sortKey
+        )
+        self._sortDescending = AppStorage(
+            wrappedValue: true,
+            SortPreferences.descendingKey(for: sortKey)
         )
     }
 

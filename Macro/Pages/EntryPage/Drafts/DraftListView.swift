@@ -48,7 +48,7 @@ enum DraftFilter: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum DraftSortOption {
+enum DraftSortOption: String {
     case lastEdited
     case dateCreated
     case logDate
@@ -66,8 +66,13 @@ struct DraftListView: View {
 
     @State private var searchText = ""
     @State private var filter: DraftFilter = .all
-    @State private var sortOption: DraftSortOption = .lastEdited
-    @State private var sortDescending = true
+    @AppStorage(SortPreferences.drafts) private var sortOption: DraftSortOption = .lastEdited
+    @AppStorage(SortPreferences.descendingKey(for: SortPreferences.drafts))
+    private var sortDescending = true
+
+    private var effectiveSort: DraftSortOption {
+        filter == .library && sortOption == .logDate ? .lastEdited : sortOption
+    }
 
     private var filteredDrafts: [EntryDraft] {
         let search = FoodSearch(searchText)
@@ -81,7 +86,7 @@ struct DraftListView: View {
         }
 
         return matches.sorted { lhs, rhs in
-            switch sortOption {
+            switch effectiveSort {
             case .name:
                 return displayName(for: lhs).localizedStandardCompare(
                     displayName(for: rhs)
@@ -105,7 +110,8 @@ struct DraftListView: View {
 
     private func displayName(for draft: EntryDraft) -> String {
         let typeName = draft.entryType?.rawValue.capitalized ?? "Entry"
-        return draft.name.isEmpty ? "New \(typeName)" : draft.name
+        guard draft.name.isEmpty else { return draft.name }
+        return draft.kind == .aiEstimate ? String(localized: "Log with AI") : "New \(typeName)"
     }
 
     private func searchFields(for draft: EntryDraft) -> [String?] {
@@ -118,7 +124,7 @@ struct DraftListView: View {
         ]
 
         switch draft.kind {
-        case .logFood:
+        case .logFood, .quickLog:
             let state = draft.decodeState(LogEntryDraftState.self)
             fields += [
                 state?.sourceSelection,
@@ -134,6 +140,9 @@ struct DraftListView: View {
         case .addRecipe:
             let state = draft.decodeState(AddRecipeDraftState.self)
             fields += [state?.source, state?.category]
+        case .aiEstimate:
+            let state = draft.decodeState(AIEstimateDraftState.self)
+            fields += [state?.description, "Log with AI"]
         case nil:
             break
         }
@@ -169,11 +178,6 @@ struct DraftListView: View {
         .withGlobalSwipeDismissal()
         .animation(.easeInOut(duration: 0.25), value: drafts.isEmpty)
         .animation(.easeInOut(duration: 0.25), value: filter)
-        .onChange(of: filter) { _, newFilter in
-            if newFilter == .library && sortOption == .logDate {
-                sortOption = .lastEdited
-            }
-        }
         .navigationTitle("Drafts")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
@@ -272,7 +276,13 @@ struct DraftListView: View {
 
     private var sortMenu: some View {
         Menu {
-            Picker("Sort By", selection: $sortOption) {
+            Picker(
+                "Sort By",
+                selection: Binding(
+                    get: { effectiveSort },
+                    set: { sortOption = $0 }
+                )
+            ) {
                 if filter != .library {
                     Text("Log Date").tag(DraftSortOption.logDate)
                 }
@@ -280,7 +290,7 @@ struct DraftListView: View {
                 Text("Date Created").tag(DraftSortOption.dateCreated)
                 Text("Name").tag(DraftSortOption.name)
             }
-            if sortOption != .name {
+            if effectiveSort != .name {
                 Divider()
                 Picker("Order", selection: $sortDescending) {
                     Text("Newest First").tag(true)

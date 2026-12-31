@@ -245,7 +245,6 @@ struct MainView: View {
                 toastCenter.show(
                     .entryLogged(
                         LogUndoRecord(entry: entry),
-                        title: String(localized: "Logged for Today"),
                         in: modelContext,
                         presenter: toastCenter
                     )
@@ -275,7 +274,6 @@ struct MainView: View {
                 toastCenter.show(
                     .hydrationLogged(
                         entry,
-                        title: String(localized: "Logged for Today"),
                         unit: users.first?.volumeUnit ?? .localeDefault,
                         in: modelContext,
                         presenter: toastCenter
@@ -346,6 +344,7 @@ struct MainView: View {
                 try modelContext.eraseAllData()
                 try modelContext.save()
                 AppSeeder.resetListSeeding()
+                SortPreferences.reset()
                 try AppSeeder.seedDefaults(into: modelContext)
             } catch {
                 modelContext.rollback()
