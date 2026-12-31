@@ -2,7 +2,7 @@
 //  AIEstimateRoute.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 11/8/26.
+//  Created by Shrey Gangwar on 2026-11-08.
 //
 
 import SwiftData
@@ -21,6 +21,7 @@ struct DrinkSizeChoice: Equatable {
 
 enum DrinkSizePicker {
     static let closeEnough = 0.25
+    static let fullEnough = 0.75
 
     static func choice(
         for food: FoodItem,
@@ -167,6 +168,8 @@ enum AIEstimateRouter {
     }
 
     static func sizeChoice(for item: EstimatedItem, food: FoodItem, match: LibraryMatch) -> DrinkSizeChoice? {
+        // A saved size is a full one, so a part-full drink keeps the estimate's own amount.
+        if item.drinkVolumeML != nil, item.fillFraction < DrinkSizePicker.fullEnough { return nil }
         let serving = EstimatedItem.parseServing(item.serving)
         return DrinkSizePicker.choice(
             for: food,
