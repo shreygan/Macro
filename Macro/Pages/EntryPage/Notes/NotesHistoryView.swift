@@ -136,7 +136,7 @@ private struct NotesHistoryContent: View {
             }
         }
         .navigationDestination(item: $selectedEntry) { entry in
-            LoggedEntryDetailView(entry: entry, showsActionsAndLinks: false)
+            LoggedEntryDetailView(entry: entry, showsActionsAndLinks: false, showsLibraryLink: false)
         }
         .navigationTitle("Notes")
         .navigationSubtitle(food.name)

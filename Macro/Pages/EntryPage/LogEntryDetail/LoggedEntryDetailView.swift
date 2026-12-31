@@ -38,8 +38,13 @@ struct LoggedEntryDetailView: View {
         pendingDrink ?? entry.originalFoodItem
     }
 
+    private var linkKey: [UUID?] {
+        [entry.originalFoodItem?.id] + entry.sortedComponents.map { $0.originalFoodItem?.id }
+    }
+
     @State private var isEditing: Bool = false
     @State private var foodToLogAgain: FoodItem? = nil
+    @State private var showsQuickLogAgain = false
     @State private var popAfterLogAgain = false
     @State private var showAddToLibrary = false
     @State private var foodToView: FoodItem? = nil
@@ -72,6 +77,7 @@ struct LoggedEntryDetailView: View {
     @State private var skipsPortionRescale = false
 
     @State private var manualOverrideToggle: Bool
+    @State private var isAIEstimated: Bool
     @State private var caffeine: String
     @State private var abv: String
 
@@ -93,6 +99,7 @@ struct LoggedEntryDetailView: View {
 
     @State private var draftIngredients: [LogRecipeIngredient]
     @State private var showIngredientSelectionSheet = false
+    @State private var editingIngredient: LogRecipeIngredient?
     @State private var focusManager = SwipeFocusManager()
 
     private let baseServingSize: Double
@@ -171,6 +178,7 @@ struct LoggedEntryDetailView: View {
         )
 
         _manualOverrideToggle = State(initialValue: entry.isManualOverride)
+        _isAIEstimated = State(initialValue: entry.isAIEstimated)
         _caffeine = State(initialValue: Self.caffeineText(for: entry))
         _abv = State(initialValue: Self.abvText(for: entry))
 
@@ -198,11 +206,15 @@ struct LoggedEntryDetailView: View {
         // Without the original item, the logged portion itself is the base
         // (the fallback macros below are the logged values too)
         let originalFood = food
+        let isLibrarylessDrink =
+            originalFood == nil && entry.entryType == .drink && entry.loggedUnit == VolumeUnit.milliliters.rawValue
+            && entry.loggedQuantity > 0
         self.baseServingSize =
             originalFood?.servingSize
             ?? (entry.loggedQuantity > 0 ? entry.loggedQuantity : 1.0)
-        self.baseServingWeight = originalFood?.servingWeight
-        self.baseServingWeightUnit = originalFood?.servingWeightUnit ?? "g"
+        self.baseServingWeight = isLibrarylessDrink ? entry.loggedQuantity : originalFood?.servingWeight
+        self.baseServingWeightUnit =
+            isLibrarylessDrink ? VolumeUnit.milliliters.rawValue : originalFood?.servingWeightUnit ?? "g"
         self.baseUnit = originalFood?.servingUnit?.unit ?? entry.loggedUnit
 
         let calStr = EntryHelper.format(
@@ -227,6 +239,29 @@ struct LoggedEntryDetailView: View {
     }
 
     private var isRecipe: Bool { entry.entryType == .recipe }
+
+    private var isAIMeal: Bool {
+        entry.originalFoodItem == nil
+            && (entry.isAIEstimated || entry.aiDescription != nil || entry.aiAssumptions != nil)
+    }
+
+    private var aiAssumptions: [String] {
+        (entry.aiAssumptions ?? "").split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+
+    private var shownAIAssumptions: [String] {
+        aiAssumptions + [LogRecipeIngredient.libraryLine(for: draftIngredients)].compactMap { $0 }
+    }
+
+    @ViewBuilder
+    private var aiEstimateCard: some View {
+        if entry.aiDescription != nil || !shownAIAssumptions.isEmpty {
+            Card("AI Estimate") {
+                EstimateDetails(userDescription: entry.aiDescription, assumptions: shownAIAssumptions)
+            }
+            .padding([.top, .horizontal])
+        }
+    }
 
     private static func caffeineText(for entry: LoggedEntry) -> String {
         entry.isManualOverride ? EntryHelper.format(entry.caffeineMg.rounded()) : ""
@@ -367,8 +402,11 @@ struct LoggedEntryDetailView: View {
         guard isRecipe, baseServingWeight == nil else {
             return baseServingWeight
         }
-        let totalWeight = draftIngredients.compactMap { $0.activeWeight }
-            .reduce(0, +)
+        let weights = draftIngredients.compactMap { $0.activeWeight }
+        guard weights.count == draftIngredients.count,
+            draftIngredients.allSatisfy({ $0.baseServingWeightUnit == baseServingWeightUnit })
+        else { return nil }
+        let totalWeight = weights.reduce(0, +)
         return totalWeight > 0 ? totalWeight : nil
     }
 
@@ -581,6 +619,10 @@ struct LoggedEntryDetailView: View {
     var body: some View {
         if isAvailable {
             content
+                .onChange(of: linkKey) {
+                    guard !isEditing else { return }
+                    draftIngredients = LogRecipeIngredient.makeDrafts(for: entry)
+                }
         } else {
             Color.background
                 .ignoresSafeArea()
@@ -605,8 +647,11 @@ struct LoggedEntryDetailView: View {
                                 placeholder: "-",
                                 text: $name,
                                 isEnabled: isEditing,
-                                maxWidth: nil
+                                maxWidth: nil,
+                                fitsRightContent: true
                             )
+                            .id(isEditing)
+                            .transition(.identity)
                             .padding(.trailing, 10)
 
                             DropdownPillRow(
@@ -694,7 +739,7 @@ struct LoggedEntryDetailView: View {
                     .padding(.top, showsPhotoCard ? 0 : nil)
 
                     if isRecipe && (isEditing || !draftIngredients.isEmpty) {
-                        Card("Ingredients") {
+                        Card(isAIMeal ? String(localized: "Items") : String(localized: "Ingredients")) {
                             ReorderableRows(items: $draftIngredients, isEnabled: isEditing) { $draft in
                                 IngredientRowView(
                                     draft: $draft,
@@ -706,16 +751,19 @@ struct LoggedEntryDetailView: View {
                                         draftIngredients.removeAll {
                                             $0.id == draft.id
                                         }
-                                    }
+                                    },
+                                    onTap: draft.ingredientItem == nil || isAIMeal ? { if editingIngredient == nil { editingIngredient = draft } } : nil
                                 )
                             }
 
                             if isEditing {
                                 ButtonRow(
                                     icon: .customSymbol("plus.circle.fill"),
-                                    title: "Add Ingredient"
+                                    title: isAIMeal ? String(localized: "Add Item") : String(localized: "Add Ingredient")
                                 ) {
-                                    showIngredientSelectionSheet = true
+                                    if editingIngredient == nil {
+                                        showIngredientSelectionSheet = true
+                                    }
                                 }
                             }
                         }
@@ -794,9 +842,19 @@ struct LoggedEntryDetailView: View {
                                 )
                                 .disabled(!isEditing)
                             }
+
+                            if entry.isAIEstimated || isAIMeal {
+                                ToggleRow(
+                                    title: "AI Estimated Macros",
+                                    isOn: $isAIEstimated
+                                )
+                                .disabled(!isEditing)
+                            }
                         }
                     }
                     .padding([.top, .horizontal])
+
+                    aiEstimateCard
                 }
             }
             .tabBarScrollInsets(ignoring: .container)
@@ -830,11 +888,28 @@ struct LoggedEntryDetailView: View {
         .sheet(isPresented: $showIngredientSelectionSheet) {
             IngredientSelectionView(
                 inRecipeIDs: Set(draftIngredients.compactMap(\.ingredientItem?.id)),
-                excludedRecipe: linkedFood
+                excludedRecipe: linkedFood,
+                title: isAIMeal ? String(localized: "Add Item") : String(localized: "Add Ingredient"),
+                onAddCustomItem: linkedFood == nil ? { draftIngredients.append($0) } : nil
             ) { selectedItems in
                 draftIngredients.append(
                     contentsOf: selectedItems.map { LogRecipeIngredient(item: $0) }
                 )
+            }
+        }
+        .sheet(item: $editingIngredient) { ingredient in
+            CustomItemView(
+                editing: ingredient,
+                volumeUnit: volumeUnit,
+                versions: ItemVersion.history(of: ingredient, in: modelContext) ?? [],
+                selection: 1
+            ) { edited in
+                if let index = draftIngredients.firstIndex(where: { $0.id == edited.id }) {
+                    draftIngredients[index] = edited
+                }
+                if edited.ingredientItem == nil, !edited.isUserProvided {
+                    isAIEstimated = true
+                }
             }
         }
         .navigationDestination(isPresented: $showingAllNotes) {
@@ -892,6 +967,14 @@ struct LoggedEntryDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsQuickLogAgain, onDismiss: {
+            guard popAfterLogAgain else { return }
+            popAfterLogAgain = false
+            dismiss()
+        }) {
+            QuickLogView(previousEntry: entry)
+                .environment(\.rootDismiss) { finishLogAgain() }
+        }
         .sheet(isPresented: $showAddToLibrary) {
             if entry.libraryEntryType == .recipe {
                 AddRecipeView(
@@ -904,20 +987,23 @@ struct LoggedEntryDetailView: View {
                     entryType: entry.libraryEntryType,
                     offersLogNow: true,
                     prefill: entry.addEntryPrefill,
+                    matchingLogsLike: entry,
                     onCreate: linkToLibrary
                 )
             }
         }
         .sheet(item: $foodToView) { food in
             NavigationStack {
-                FoodDetailView(food: food, isPushedView: false)
+                FoodDetailView(food: food, isPushedView: false, isReadOnly: !showsActionsAndLinks)
             }
             .environment(\.tabBarHeight, 0)
         }
         .navigationTitle(
-            entry.entryType.map {
-                String(localized: "Logged \($0.rawValue.capitalized)")
-            } ?? String(localized: "Logged Entry")
+            isRecipe && isAIMeal
+                ? String(localized: "Logged Meal")
+                : entry.entryType.map {
+                    String(localized: "Logged \($0.rawValue.capitalized)")
+                } ?? String(localized: "Logged Entry")
         )
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isEditing)
@@ -955,7 +1041,6 @@ struct LoggedEntryDetailView: View {
                                     if EntryActions.opensAsHydrationLog(entry, tracksHydration: tracksHydration) {
                                         EntryActions.logHydrationAgain(
                                             entry,
-                                            dayStartMinutes: users.first?.dayStartMinutes ?? 0,
                                             unit: volumeUnit,
                                             in: modelContext,
                                             toastCenter: toastCenter
@@ -979,6 +1064,17 @@ struct LoggedEntryDetailView: View {
                                 }
                             }
                         } else {
+                            if EntryActions.canQuickLogAgain(entry) {
+                                Button {
+                                    showsQuickLogAgain = true
+                                } label: {
+                                    Label(
+                                        "Log Again",
+                                        systemImage: "plus.square.on.square"
+                                    )
+                                }
+                            }
+
                             Button {
                                 showAddToLibrary = true
                             } label: {
@@ -1000,6 +1096,10 @@ struct LoggedEntryDetailView: View {
                         Image(systemName: "ellipsis.circle")
                     }
                     .accessibilityLabel("Entry Options")
+                } else if showsLibraryLink, let originalFood = linkedFood {
+                    Button(originalFood.viewActionTitle, systemImage: "book.pages") {
+                        foodToView = originalFood
+                    }
                 }
             }
 
@@ -1307,6 +1407,7 @@ struct LoggedEntryDetailView: View {
         entry.loggedQuantity = portion.quantity
         entry.loggedUnit = portion.unit
         entry.isManualOverride = manualOverrideToggle
+        entry.isAIEstimated = isAIEstimated
         if !isRecipe {
             let override = overriddenDrinkAmounts
             let clearsOverride = clearsDrinkOverride
@@ -1360,7 +1461,7 @@ struct LoggedEntryDetailView: View {
             let multiplier = activeMultiplier
             entry.childEntries = draftIngredients.enumerated().map {
                 index, draft in
-                LoggedEntry(
+                let child = LoggedEntry(
                     name: draft.name,
                     typeRawValue: EntryType.ingredient.rawValue,
                     originalFoodItem: draft.ingredientItem,
@@ -1382,6 +1483,12 @@ struct LoggedEntryDetailView: View {
                     fiber: draft.activeFiber * multiplier,
                     displayOrder: index
                 )
+                child.isAIEstimated = draft.ingredientItem == nil && !draft.isUserProvided
+                child.aiOriginal = draft.aiOriginal
+                if let drink = draft.drinkAmounts(multiplier: multiplier) {
+                    child.drinkAmounts = drink
+                }
+                return child
             }
             let children = entry.childEntries ?? []
             for child in children {
@@ -1443,14 +1550,18 @@ struct LoggedEntryDetailView: View {
         if isPushedView {
             popAfterLogAgain = true
             foodToLogAgain = nil
+            showsQuickLogAgain = false
         } else {
             dismiss()
         }
     }
 
     private func linkToLibrary(_ food: FoodItem) {
-        entry.originalFoodItem = food
+        entry.link(toLibrary: food, in: modelContext)
         guard save(failureTitle: String(localized: "Couldn't Link to Library")) else { return }
+        if (entry.childEntries ?? []).isEmpty {
+            draftIngredients = []
+        }
         pinnedNoteText = food.stickyNote?.text ?? ""
         originalPinnedNote = pinnedNoteText
     }
@@ -1482,6 +1593,7 @@ struct LoggedEntryDetailView: View {
         showPortionInDisplayUnit()
 
         manualOverrideToggle = entry.isManualOverride
+        isAIEstimated = entry.isAIEstimated
         caffeine = Self.caffeineText(for: entry)
         abv = Self.abvText(for: entry)
 

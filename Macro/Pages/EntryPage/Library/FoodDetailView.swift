@@ -10,16 +10,18 @@ import SwiftUI
 
 struct FoodDetailView: View {
     var isPushedView: Bool = true
+    var isReadOnly: Bool = false
 
     @State private var food: FoodItem
 
-    init(food: FoodItem, isPushedView: Bool = true) {
+    init(food: FoodItem, isPushedView: Bool = true, isReadOnly: Bool = false) {
         _food = State(initialValue: food)
         self.isPushedView = isPushedView
+        self.isReadOnly = isReadOnly
     }
 
     var body: some View {
-        FoodDetailContent(food: food, isPushedView: isPushedView) { kept in
+        FoodDetailContent(food: food, isPushedView: isPushedView, isReadOnly: isReadOnly) { kept in
             food = kept
         }
         .id(food.id)
@@ -34,6 +36,7 @@ private struct FoodDetailContent: View {
 
     let food: FoodItem
     var isPushedView: Bool = true
+    var isReadOnly: Bool = false
     var onMerged: (FoodItem) -> Void = { _ in }
 
     @Query private var logs: [LoggedEntry]
@@ -80,10 +83,12 @@ private struct FoodDetailContent: View {
     init(
         food: FoodItem,
         isPushedView: Bool = true,
+        isReadOnly: Bool = false,
         onMerged: @escaping (FoodItem) -> Void = { _ in }
     ) {
         self.food = food
         self.isPushedView = isPushedView
+        self.isReadOnly = isReadOnly
         self.onMerged = onMerged
 
         let foodID = food.id
@@ -252,7 +257,6 @@ private struct FoodDetailContent: View {
         }
         EntryActions.logHydrationAgain(
             entry,
-            dayStartMinutes: dayStartMinutes,
             unit: users.first?.volumeUnit ?? .localeDefault,
             in: modelContext,
             toastCenter: toastCenter
@@ -323,7 +327,7 @@ private struct FoodDetailContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if isAvailable {
+                if isAvailable && !isReadOnly {
                     Menu {
                         FoodActionMenuItems(
                             food: food,
@@ -381,6 +385,8 @@ private struct FoodDetailContent: View {
         .navigationDestination(item: $selectedEntry) { selection in
             LoggedEntryDetailView(
                 entry: selection.entry,
+                allowsEditing: !isReadOnly,
+                showsActionsAndLinks: !isReadOnly,
                 showsLibraryLink: false,
                 startsEditing: selection.startsEditing
             )
@@ -391,6 +397,8 @@ private struct FoodDetailContent: View {
         .sheet(item: $draftToResume) { draft in
             if draft.isAvailable {
                 LogFoodSheet(food: food, draft: draft)
+            } else {
+                Color.clear.onAppear { draftToResume = nil }
             }
         }
         .sheet(item: $foodToMerge, onDismiss: performPendingMerge) { food in
@@ -421,18 +429,24 @@ private struct FoodDetailContent: View {
     private var content: some View {
         ScrollView {
             VStack {
-                VStack(spacing: 24) {
-                    if !isHeaderPinned {
-                        headerCard
-                    }
+                if !isHeaderPinned || !isReadOnly {
+                    VStack(spacing: 24) {
+                        if !isHeaderPinned {
+                            headerCard
+                        }
 
-                    actionStrip
+                        if !isReadOnly {
+                            actionStrip
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 6)
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 6)
 
                 detailsCard
                     .padding([.horizontal])
+
+                aiEstimateSection
 
                 if isDrink {
                     sizesSection
@@ -536,6 +550,17 @@ private struct FoodDetailContent: View {
     }
 
     @ViewBuilder
+    private var aiEstimateSection: some View {
+        let assumptions = food.aiAssumptionLines
+        if food.isAIEstimated, food.aiDescription != nil || !assumptions.isEmpty {
+            Card("AI Estimate") {
+                EstimateDetails(userDescription: food.aiDescription, assumptions: assumptions)
+            }
+            .padding([.top, .horizontal])
+        }
+    }
+
+    @ViewBuilder
     private var sizesSection: some View {
         let sizes = sizeItems
         if !sizes.isEmpty {
@@ -562,7 +587,7 @@ private struct FoodDetailContent: View {
 
     @ViewBuilder
     private var notesSection: some View {
-        if noteCount > 0 {
+        if isReadOnly ? pinnedNote != nil : noteCount > 0 {
             Card("Notes") {
                 RowGroup(.divider) {
                     if let pinnedNote {
@@ -579,7 +604,7 @@ private struct FoodDetailContent: View {
                         )
                     }
 
-                    if noteCount > (pinnedNote == nil ? 0 : 1) {
+                    if !isReadOnly, noteCount > (pinnedNote == nil ? 0 : 1) {
                         Button {
                             showingAllNotes = true
                         } label: {
@@ -608,8 +633,9 @@ private struct FoodDetailContent: View {
         FoodPhotosCard(
             logs: logs,
             framingWidth: photoFramingWidth,
+            isReadOnly: isReadOnly,
             onViewLog: { selectedEntry = LogSelection(entry: $0) },
-            onShowAll: { showingAllPhotos = true }
+            onShowAll: isReadOnly ? nil : { showingAllPhotos = true }
         )
     }
 
@@ -618,17 +644,19 @@ private struct FoodDetailContent: View {
             food: food,
             logs: logs,
             servingUnits: portionUnitOptions,
-            onSelect: { placeToShow = $0 },
-            onSetDefault: {
-                setDefaultLocation(
-                    $0,
-                    for: food,
-                    in: modelContext,
-                    toastCenter: toastCenter
-                )
-            },
-            onShowAll: { showingAllPlaces = true },
-            onShowMap: { showingMap = true }
+            onSelect: isReadOnly ? nil : { placeToShow = $0 },
+            onSetDefault: isReadOnly
+                ? nil
+                : {
+                    setDefaultLocation(
+                        $0,
+                        for: food,
+                        in: modelContext,
+                        toastCenter: toastCenter
+                    )
+                },
+            onShowAll: isReadOnly ? nil : { showingAllPlaces = true },
+            onShowMap: isReadOnly ? nil : { showingMap = true }
         )
     }
 
@@ -656,7 +684,7 @@ private struct FoodDetailContent: View {
 
     @ViewBuilder
     private var draftsSection: some View {
-        if !drafts.isEmpty {
+        if !drafts.isEmpty && !isReadOnly {
             draftsCard
                 .padding([.top, .horizontal])
                 .transition(.opacity)
@@ -709,12 +737,14 @@ private struct FoodDetailContent: View {
         return Card("Used In") {
             RowGroup(.divider) {
                 ForEach(recipes.prefix(usedInLimit)) { usedIn in
-                    UsedInRecipeRow(usedIn: usedIn, servingUnits: portionUnitOptions) {
-                        foodToShow = usedIn.recipe
-                    }
+                    UsedInRecipeRow(
+                        usedIn: usedIn,
+                        servingUnits: portionUnitOptions,
+                        onSelect: isReadOnly ? nil : { foodToShow = usedIn.recipe }
+                    )
                 }
             } bottomContent: {
-                if recipes.count > usedInLimit {
+                if !isReadOnly, recipes.count > usedInLimit {
                     Divider()
                         .padding(.horizontal, 16)
 
@@ -771,6 +801,7 @@ private struct FoodDetailContent: View {
             LogHistoryList(
                 items: Array(historyItems.prefix(recentLogLimit)),
                 servingUnits: portionUnitOptions,
+                isReadOnly: isReadOnly,
                 onSelect: { selectedEntry = LogSelection(entry: $0) },
                 onEdit: {
                     selectedEntry = LogSelection(entry: $0, startsEditing: true)
@@ -780,7 +811,7 @@ private struct FoodDetailContent: View {
                 onSelectHydrationDay: { hydrationDay = HydrationDayRequest(day: $0) }
             )
 
-            if historyItems.count > recentLogLimit {
+            if !isReadOnly, historyItems.count > recentLogLimit {
                 Divider()
                     .padding(.horizontal, 16)
 
@@ -890,7 +921,7 @@ private struct FoodDetailContent: View {
                     .font(.compactValue)
                     .foregroundStyle(.secondary)
 
-                if ingredient.ingredientItem != nil {
+                if !isReadOnly, ingredient.ingredientItem != nil {
                     Image(systemName: "chevron.right")
                         .font(.chevron)
                         .foregroundStyle(Color.tertiaryText)
@@ -898,7 +929,7 @@ private struct FoodDetailContent: View {
             }
         }
 
-        if let item = ingredient.ingredientItem {
+        if !isReadOnly, let item = ingredient.ingredientItem {
             Button {
                 foodToShow = item
             } label: {
@@ -1047,10 +1078,10 @@ private struct FoodPlacesCard: View {
     let food: FoodItem
     let logs: [LoggedEntry]
     let servingUnits: [ServingSizeUnit]
-    var onSelect: (EntryLocation) -> Void
-    var onSetDefault: (EntryLocation?) -> Void
-    var onShowAll: () -> Void
-    var onShowMap: () -> Void
+    var onSelect: ((EntryLocation) -> Void)?
+    var onSetDefault: ((EntryLocation?) -> Void)?
+    var onShowAll: (() -> Void)?
+    var onShowMap: (() -> Void)?
 
     private let placeLimit = 3
 
@@ -1073,7 +1104,7 @@ private struct FoodPlacesCard: View {
                         )
                     }
                 } bottomContent: {
-                    if places.count > placeLimit {
+                    if let onShowAll, places.count > placeLimit {
                         Divider()
                             .padding(.horizontal, 16)
 
@@ -1086,7 +1117,7 @@ private struct FoodPlacesCard: View {
                     }
                 }
             } headerAccessory: {
-                if isMappable {
+                if let onShowMap, isMappable {
                     ShowOnMapButton(action: onShowMap)
                 }
             }
@@ -1098,8 +1129,9 @@ private struct FoodPlacesCard: View {
 private struct FoodPhotosCard: View {
     let logs: [LoggedEntry]
     let framingWidth: CGFloat
+    var isReadOnly = false
     var onViewLog: (LoggedEntry) -> Void
-    var onShowAll: () -> Void
+    var onShowAll: (() -> Void)?
 
     @State private var viewerPhoto: EntryPhoto? = nil
     @State private var viewerSelection: PersistentIdentifier? = nil
@@ -1117,7 +1149,7 @@ private struct FoodPhotosCard: View {
             card(items)
                 .padding([.top, .horizontal])
                 .fullScreenCover(item: $viewerPhoto) { photo in
-                    PhotoViewer(items: items, selection: $viewerSelection)
+                    PhotoViewer(items: items, selection: $viewerSelection, allowsEditing: !isReadOnly)
                         .navigationTransition(
                             .zoom(
                                 sourceID: viewerSelection ?? photo.persistentModelID,
@@ -1176,23 +1208,25 @@ private struct FoodPhotosCard: View {
                 .frame(height: 72)
                 .padding(.vertical, 12)
 
-                Button {
-                    onShowAll()
-                } label: {
-                    BaseRowLayout(title: "All Photos") {
-                        HStack(spacing: 8) {
-                            Text(items.count.formatted())
-                                .font(.rowValue)
-                                .foregroundStyle(.secondary)
+                if let onShowAll {
+                    Button {
+                        onShowAll()
+                    } label: {
+                        BaseRowLayout(title: "All Photos") {
+                            HStack(spacing: 8) {
+                                Text(items.count.formatted())
+                                    .font(.rowValue)
+                                    .foregroundStyle(.secondary)
 
-                            Image(systemName: "chevron.right")
-                                .font(.chevron)
-                                .foregroundStyle(Color.tertiaryText)
+                                Image(systemName: "chevron.right")
+                                    .font(.chevron)
+                                    .foregroundStyle(Color.tertiaryText)
+                            }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -1226,8 +1260,8 @@ struct FoodPlaceRow: View {
     let place: FoodPlace
     let servingUnits: [ServingSizeUnit]
     let usualPortion: PortionKey?
-    var onSelect: (EntryLocation) -> Void
-    var onSetDefault: (EntryLocation?) -> Void
+    var onSelect: ((EntryLocation) -> Void)?
+    var onSetDefault: ((EntryLocation?) -> Void)?
 
     @Environment(\.volumeUnit) private var volumeUnit
 
@@ -1268,58 +1302,75 @@ struct FoodPlaceRow: View {
         return "\(name) · \(text)"
     }
 
-    var body: some View {
-        Button {
-            onSelect(place.location)
-        } label: {
-            BaseRowLayout(
-                icon: .customSymbol(isDefault ? "pin.fill" : "mappin"),
-                title: place.location.name,
-                subtitle: subtitle
-            ) {
-                HStack(spacing: 8) {
-                    Text(place.logs.count.formatted())
-                        .font(.rowValue)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .accessibilityLabel(
-                            place.logs.count == 1
-                                ? String(localized: "1 log")
-                                : String(localized: "\(place.logs.count) logs")
-                        )
+    private var row: some View {
+        BaseRowLayout(
+            icon: .customSymbol(isDefault ? "pin.fill" : "mappin"),
+            title: place.location.name,
+            subtitle: subtitle
+        ) {
+            HStack(spacing: 8) {
+                Text(place.logs.count.formatted())
+                    .font(.rowValue)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityLabel(
+                        place.logs.count == 1
+                            ? String(localized: "1 log")
+                            : String(localized: "\(place.logs.count) logs")
+                    )
 
+                if onSelect != nil {
                     Image(systemName: "chevron.right")
                         .font(.chevron)
                         .foregroundStyle(Color.tertiaryText)
                 }
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .contextMenu {
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let onSelect {
             Button {
                 onSelect(place.location)
             } label: {
-                Label("View Logs", systemImage: "list.bullet.rectangle")
+                row.contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    onSelect(place.location)
+                } label: {
+                    Label("View Logs", systemImage: "list.bullet.rectangle")
+                }
 
-            if !place.location.needsName {
-                Divider()
+                if let onSetDefault {
+                    defaultMenuItems(onSetDefault)
+                }
+            }
+        } else {
+            row
+        }
+    }
 
-                if isDefault {
-                    Button {
-                        onSetDefault(nil)
-                    } label: {
-                        Label("Stop Using Here by Default", systemImage: "pin.slash")
-                    }
-                } else {
-                    Button {
-                        onSetDefault(place.location)
-                    } label: {
-                        Label("Use Here by Default", systemImage: "pin")
-                        if let current = food.defaultLocation {
-                            Text("Replaces “\(current.name)”")
-                        }
+    @ViewBuilder
+    private func defaultMenuItems(_ onSetDefault: @escaping (EntryLocation?) -> Void) -> some View {
+        if !place.location.needsName {
+            Divider()
+
+            if isDefault {
+                Button {
+                    onSetDefault(nil)
+                } label: {
+                    Label("Stop Using Here by Default", systemImage: "pin.slash")
+                }
+            } else {
+                Button {
+                    onSetDefault(place.location)
+                } label: {
+                    Label("Use Here by Default", systemImage: "pin")
+                    if let current = food.defaultLocation {
+                        Text("Replaces “\(current.name)”")
                     }
                 }
             }
@@ -1429,7 +1480,7 @@ private struct UsedInRecipe: Identifiable {
 private struct UsedInRecipeRow: View {
     let usedIn: UsedInRecipe
     let servingUnits: [ServingSizeUnit]
-    var onSelect: () -> Void
+    var onSelect: (() -> Void)?
 
     @Environment(\.volumeUnit) private var volumeUnit
 
@@ -1451,28 +1502,38 @@ private struct UsedInRecipeRow: View {
         usedIn.uses.reduce(0) { $0 + $1.calories }
     }
 
-    var body: some View {
-        Button {
-            onSelect()
-        } label: {
-            BaseRowLayout(
-                icon: .appSymbol(.recipe),
-                title: usedIn.recipe.name,
-                subtitle: portion
-            ) {
-                HStack(spacing: 8) {
-                    Text("\(EntryHelper.formatMacro(calories)) kcal")
-                        .font(.compactValue)
-                        .foregroundStyle(.secondary)
+    private var row: some View {
+        BaseRowLayout(
+            icon: .appSymbol(.recipe),
+            title: usedIn.recipe.name,
+            subtitle: portion
+        ) {
+            HStack(spacing: 8) {
+                Text("\(EntryHelper.formatMacro(calories)) kcal")
+                    .font(.compactValue)
+                    .foregroundStyle(.secondary)
 
+                if onSelect != nil {
                     Image(systemName: "chevron.right")
                         .font(.chevron)
                         .foregroundStyle(Color.tertiaryText)
                 }
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if let onSelect {
+            Button {
+                onSelect()
+            } label: {
+                row.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            row
+        }
     }
 }
 
@@ -1596,7 +1657,6 @@ private struct FoodLogsContent: View {
         }
         EntryActions.logHydrationAgain(
             entry,
-            dayStartMinutes: dayStartMinutes,
             unit: users.first?.volumeUnit ?? .localeDefault,
             in: modelContext,
             toastCenter: toastCenter
@@ -1795,6 +1855,8 @@ private struct FoodDraftsContent: View {
         .sheet(item: $draftToResume) { draft in
             if draft.isAvailable {
                 LogFoodSheet(food: food, draft: draft)
+            } else {
+                Color.clear.onAppear { draftToResume = nil }
             }
         }
     }
@@ -1890,23 +1952,37 @@ private struct LogHistoryList: View {
 
     let items: [LogHistoryItem]
     let servingUnits: [ServingSizeUnit]
+    var isReadOnly = false
     var onSelect: (LoggedEntry) -> Void
     var onEdit: (LoggedEntry) -> Void
     var onLogAgain: (LoggedEntry) -> Void
     var onDelete: (LoggedEntry) -> Void
     var onSelectHydrationDay: (Date) -> Void
 
-    @State private var focusManager = SwipeFocusManager()
+    @Environment(SwipeFocusManager.self) private var screenFocusManager: SwipeFocusManager?
+    @State private var ownFocusManager = SwipeFocusManager()
+
+    private var focusManager: SwipeFocusManager {
+        screenFocusManager ?? ownFocusManager
+    }
 
     var body: some View {
         RowGroup(.divider, isLazy: false) {
             ForEach(items) { item in
                 switch item {
                 case .log(let entry):
-                    CustomSwipeRow(
-                        content: { logRow(entry) },
-                        onDelete: { onDelete(entry) }
-                    )
+                    Group {
+                        if isReadOnly {
+                            LogHistoryRow(entry: entry, servingUnits: servingUnits) {
+                                onSelect(entry)
+                            }
+                        } else {
+                            CustomSwipeRow(
+                                content: { logRow(entry) },
+                                onDelete: { onDelete(entry) }
+                            )
+                        }
+                    }
                     .transition(
                         .asymmetric(
                             insertion: .identity,
@@ -1914,9 +1990,11 @@ private struct LogHistoryList: View {
                         )
                     )
                 case .hydrationDay(let day, let summary):
-                    HydrationDayHistoryRow(day: day, summary: summary) {
-                        onSelectHydrationDay(day)
-                    }
+                    HydrationDayHistoryRow(
+                        day: day,
+                        summary: summary,
+                        action: isReadOnly ? nil : { onSelectHydrationDay(day) }
+                    )
                 }
             }
         }
@@ -2024,6 +2102,57 @@ private struct LogAgainSheet: View {
 
     return NavigationStack {
         FoodDetailView(food: rice)
+    }
+    .modelContainer(container)
+}
+
+#Preview("Read Only") {
+    let container = try! ModelContainer(
+        for: FoodItem.self,
+        LoggedEntry.self,
+        FavoriteEntry.self,
+        ServingSizeUnit.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    )
+    let context = container.mainContext
+
+    let rice = FoodItem(
+        name: "Brown Rice",
+        type: .ingredient,
+        servingSize: 1,
+        servingWeight: 195,
+        servingWeightUnit: "g",
+        isAIEstimated: false,
+        calories: 216,
+        protein: 5,
+        carbs: 45,
+        fat: 1.8,
+        fiber: 3.5,
+        isCustomDefaultServing: false,
+        stickyNote: Note(text: "Rinse before cooking")
+    )
+    context.insert(rice)
+
+    for dayOffset in 0..<7 {
+        context.insert(
+            LoggedEntry(
+                name: rice.name,
+                typeRawValue: rice.type.rawValue,
+                originalFoodItem: rice,
+                timestamp: Date().addingTimeInterval(Double(-dayOffset) * 86400),
+                loggedQuantity: dayOffset.isMultiple(of: 3) ? 2 : 1,
+                loggedUnit: "serving",
+                calories: 216,
+                protein: 5,
+                carbs: 45,
+                fat: 1.8,
+                fiber: 3.5
+            )
+        )
+    }
+
+    return NavigationStack {
+        FoodDetailView(food: rice, isPushedView: false, isReadOnly: true)
     }
     .modelContainer(container)
 }
