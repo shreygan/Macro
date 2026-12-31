@@ -98,6 +98,7 @@ nonisolated struct MacroBackup: Codable, Sendable {
         var baseFat: Double
         var baseFiber: Double
         var dateAdded: Date? = nil
+        var drink: DrinkAmounts? = nil
     }
 
     struct FoodRecord: Codable, Sendable {
@@ -125,6 +126,8 @@ nonisolated struct MacroBackup: Codable, Sendable {
         var ingredients: [IngredientRecord]
         var drink: DrinkRecord? = nil
         var isInLibrary: Bool? = nil
+        var aiDescription: String? = nil
+        var aiAssumptions: String? = nil
     }
 
     struct DrinkRecord: Codable, Sendable, Equatable {
@@ -193,6 +196,11 @@ nonisolated struct MacroBackup: Codable, Sendable {
         var photos: [PhotoRecord]
         var children: [LogRecord]
         var hydration: HydrationRecord? = nil
+        var isAIEstimated: Bool? = nil
+        var aiDescription: String? = nil
+        var aiAssumptions: String? = nil
+        var aiOriginal: AIOriginal? = nil
+        var isHiddenFromRecents: Bool? = nil
     }
 
     struct HydrationRecord: Codable, Sendable, Equatable {
@@ -414,11 +422,14 @@ extension MacroBackup {
                         baseCarbs: $0.baseCarbs,
                         baseFat: $0.baseFat,
                         baseFiber: $0.baseFiber,
-                        dateAdded: $0.dateAdded
+                        dateAdded: $0.dateAdded,
+                        drink: $0.baseDrink
                     )
                 },
             drink: drinkRecord(food),
-            isInLibrary: food.isInLibrary
+            isInLibrary: food.isInLibrary,
+            aiDescription: food.aiDescription,
+            aiAssumptions: food.aiAssumptions
         )
     }
 
@@ -498,7 +509,12 @@ extension MacroBackup {
             children: (log.childEntries ?? [])
                 .sorted { $0.displayOrder < $1.displayOrder }
                 .map { logRecord($0, photos: collector) },
-            hydration: hydrationRecord(log)
+            hydration: hydrationRecord(log),
+            isAIEstimated: log.isAIEstimated ? true : nil,
+            aiDescription: log.aiDescription,
+            aiAssumptions: log.aiAssumptions,
+            aiOriginal: log.aiOriginal,
+            isHiddenFromRecents: log.isHiddenFromRecents ? true : nil
         )
     }
 

@@ -31,6 +31,11 @@ struct DraftLogEntry: Identifiable, Equatable {
     var components: [DraftLogEntry] = []
     var duplicateOf: UUID?
     var hydration: MacroBackup.HydrationRecord? = nil
+    var isAIEstimated: Bool = false
+    var aiDescription: String? = nil
+    var aiAssumptions: String? = nil
+    var aiOriginal: AIOriginal? = nil
+    var isHiddenFromRecents = false
 
     var entryType: EntryType? { EntryType(rawValue: typeRawValue) }
 

@@ -33,7 +33,10 @@ enum LibraryCSV {
         case fiber = "Fiber"
         case quantity = "Quantity"
         case quantityUnit = "Quantity Unit"
+        case ingredientVolume = "Ingredient Volume (ml)"
         case isAIEstimated = "AI Estimated"
+        case aiDescription = "AI Description"
+        case aiAssumptions = "AI Assumptions"
         case isCustomDefaultServing = "Custom Default Serving"
         case customServingSize = "Custom Serving Size"
         case hydrationPercent = "Hydration Percent"
@@ -192,6 +195,8 @@ enum LibraryCSV {
             .fat: format(item.fat),
             .fiber: format(item.fiber),
             .isAIEstimated: format(item.isAIEstimated),
+            .aiDescription: item.aiDescription ?? "",
+            .aiAssumptions: item.aiAssumptions ?? "",
             .isCustomDefaultServing: format(item.isCustomDefaultServing),
             .customServingSize: format(item.customServingSize),
             .defaultLocation: location?.name ?? "",
@@ -308,7 +313,7 @@ enum LibraryCSV {
         for ingredient: RecipeIngredient,
         in recipe: FoodItem
     ) -> [Column: String] {
-        [
+        var fields: [Column: String] = [
             .record: Record.ingredient.rawValue,
             .recipeID: recipe.id.uuidString,
             .ingredientID: ingredient.ingredientItem?.id.uuidString ?? "",
@@ -327,6 +332,13 @@ enum LibraryCSV {
             .quantity: format(ingredient.quantity),
             .quantityUnit: ingredient.unit,
         ]
+        if let drink = ingredient.baseDrink {
+            fields[.ingredientVolume] = format(drink.volumeML)
+            fields[.hydrationPercent] = format(drink.hydrationML / drink.volumeML * 100)
+            fields[.caffeine] = format(drink.caffeineMg)
+            fields[.abv] = format(drink.abv ?? 0)
+        }
+        return fields
     }
 
     static func format(_ value: Double?) -> String {
@@ -716,7 +728,9 @@ enum LibraryCSV {
             dateAdded: date(field(.dateAdded)),
             defaultLocation: defaultLocation(field),
             drink: drink(field, type: type, macros: [calories, protein, carbs, fat, fiber]),
-            isInLibrary: inLibrary.isEmpty ? nil : bool(inLibrary)
+            isInLibrary: inLibrary.isEmpty ? nil : bool(inLibrary),
+            aiDescription: field(.aiDescription).isEmpty ? nil : field(.aiDescription),
+            aiAssumptions: field(.aiAssumptions).isEmpty ? nil : field(.aiAssumptions)
         )
     }
 
@@ -796,7 +810,20 @@ enum LibraryCSV {
             baseProtein: protein,
             baseCarbs: carbs,
             baseFat: fat,
-            baseFiber: fiber
+            baseFiber: fiber,
+            baseDrink: ingredientDrink(field)
+        )
+    }
+
+    private static func ingredientDrink(_ field: (Column) -> String) -> DrinkAmounts? {
+        guard let volume = positive(field(.ingredientVolume)) else { return nil }
+        let hydrationPercent = Double(field(.hydrationPercent)).map { min(max($0, 0), 100) } ?? 100
+        let abv = Double(field(.abv)).map { min(max($0, 0), 100) } ?? 0
+        return DrinkAmounts(
+            volumeML: volume,
+            hydrationML: volume * hydrationPercent / 100,
+            caffeineMg: Double(field(.caffeine)).map { max($0, 0) } ?? 0,
+            alcoholGrams: volume * abv / 100 * DrinkAmounts.ethanolDensity
         )
     }
 

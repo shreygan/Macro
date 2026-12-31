@@ -37,6 +37,8 @@ struct DraftFoodItem: Identifiable, Equatable {
     var defaultLocation: EntryLocation? = nil
     var drink: MacroBackup.DrinkRecord? = nil
     var isInLibrary: Bool? = nil
+    var aiDescription: String? = nil
+    var aiAssumptions: String? = nil
     var ingredients: [DraftImportIngredient] = []
     var duplicateOf: UUID? = nil
     var macrosReviewed = false
@@ -77,6 +79,7 @@ struct DraftImportIngredient: Equatable {
     var baseCarbs: Double
     var baseFat: Double
     var baseFiber: Double
+    var baseDrink: DrinkAmounts? = nil
 
     var multiplier: Double {
         EntryHelper.ingredientMultiplier(
@@ -85,6 +88,28 @@ struct DraftImportIngredient: Equatable {
             baseServingSize: baseServingSize,
             baseServingWeight: baseServingWeight,
             baseServingWeightUnit: baseServingWeightUnit
+        )
+    }
+}
+
+extension DraftImportIngredient {
+    @MainActor
+    func applyFallbackDrink(to food: FoodItem, in context: ModelContext) {
+        guard let drink = baseDrink else { return }
+        food.type = .drink
+        food.servingWeight = drink.volumeML
+        food.servingWeightUnit = VolumeUnit.milliliters.rawValue
+        let hasNutrition = [baseCalories, baseProtein, baseCarbs, baseFat, baseFiber].contains { $0 > 0 }
+        MacroBackup.applyDrink(
+            MacroBackup.DrinkRecord(
+                hydrationPercent: drink.hydrationML / drink.volumeML * 100,
+                caffeineMg: drink.caffeineMg > 0 ? drink.caffeineMg : nil,
+                abv: drink.abv,
+                hasNutrition: hasNutrition,
+                sizes: []
+            ),
+            to: food,
+            in: context
         )
     }
 }

@@ -72,6 +72,10 @@ enum ImportRecipeScratch {
             customServingSize: draft.customServingSize,
             stickyNote: note.isEmpty ? nil : Note(text: note)
         )
+        if draft.isAIEstimated {
+            recipe.aiDescription = draft.aiDescription
+            recipe.aiAssumptions = draft.aiAssumptions
+        }
         context.insert(recipe)
 
         var itemsByID: [UUID: FoodItem] = [:]
@@ -103,6 +107,7 @@ enum ImportRecipeScratch {
 
             if itemsByID[itemID] == nil {
                 context.insert(item)
+                ingredient.applyFallbackDrink(to: item, in: context)
                 itemsByID[itemID] = item
             }
 

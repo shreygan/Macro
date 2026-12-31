@@ -34,6 +34,11 @@ enum LogCSV {
         case fat = "Fat"
         case fiber = "Fiber"
         case isManualOverride = "Manual Override"
+        case isAIEstimated = "AI Estimated"
+        case aiDescription = "AI Description"
+        case aiAssumptions = "AI Assumptions"
+        case aiOriginal = "AI Original"
+        case isHiddenFromRecents = "Hidden from Recents"
         case note = "Note"
         case order = "Order"
         case isHydrationLog = "Hydration Log"
@@ -155,6 +160,11 @@ enum LogCSV {
             .fat: LibraryCSV.format(entry.fat),
             .fiber: LibraryCSV.format(entry.fiber),
             .isManualOverride: LibraryCSV.format(entry.isManualOverride),
+            .isAIEstimated: LibraryCSV.format(entry.isAIEstimated),
+            .aiDescription: entry.aiDescription ?? "",
+            .aiAssumptions: entry.aiAssumptions ?? "",
+            .aiOriginal: entry.aiOriginalData.flatMap { String(data: $0, encoding: .utf8) } ?? "",
+            .isHiddenFromRecents: LibraryCSV.format(entry.isHiddenFromRecents),
             .note: entry.logNote ?? "",
             .order: String(entry.displayOrder),
         ]
@@ -520,6 +530,11 @@ enum LogCSV {
             displayOrder: Int(field(.order)) ?? 0
         )
         draft.hydration = hydration(field)
+        draft.isAIEstimated = LibraryCSV.bool(field(.isAIEstimated))
+        draft.aiDescription = field(.aiDescription).isEmpty ? nil : field(.aiDescription)
+        draft.aiAssumptions = field(.aiAssumptions).isEmpty ? nil : field(.aiAssumptions)
+        draft.aiOriginal = try? JSONDecoder().decode(AIOriginal.self, from: Data(field(.aiOriginal).utf8))
+        draft.isHiddenFromRecents = LibraryCSV.bool(field(.isHiddenFromRecents))
         return draft
     }
 }
