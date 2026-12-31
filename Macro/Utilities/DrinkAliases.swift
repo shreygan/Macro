@@ -14,6 +14,10 @@ enum DrinkAliases {
     }
 
     private static let table: [String: [String]] = [
+        "water": [
+            "Tap Water", "Still Water", "Mineral Water", "Bottled Water", "Filtered Water", "Spring Water",
+            "Ice Water", "Glass of Water",
+        ],
         "cola": ["Coke", "Coca-Cola", "CocaCola", "Pepsi", "RC Cola", "Cherry Coke"],
         "dietCola": [
             "Diet Coke", "Coke Zero", "Coca-Cola Zero", "Diet Pepsi", "Pepsi Max", "Pepsi Zero",
