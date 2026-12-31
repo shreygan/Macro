@@ -82,11 +82,12 @@ final class CloudSyncMonitor {
     private var lastExportStart: Date?
     private var lastExportEnd: Date?
     private var lastExportIssue: Issue?
+    private var isUploadPostponed = false
 
     @ObservationIgnored private let container = CKContainer(identifier: containerIdentifier)
 
     var isSyncing: Bool {
-        activeEvents.values.contains { $0 == .import || $0 == .export }
+        (isUploadPostponed && issue == nil) || activeEvents.values.contains { $0 == .import || $0 == .export }
     }
 
     var hasPendingInitialRestore: Bool {
@@ -273,6 +274,7 @@ final class CloudSyncMonitor {
         }
         guard started else {
             if let issue { return .failed(issue) }
+            guard !isUploadPostponed else { return .stillUploading }
             record(upload: .now)
             return .upToDate
         }
@@ -280,7 +282,7 @@ final class CloudSyncMonitor {
         let finished = await waitUntil(.seconds(60)) {
             (self.lastExportEnd ?? .distantPast) >= requested
         }
-        guard finished else { return .stillUploading }
+        guard finished, !isUploadPostponed else { return .stillUploading }
         return lastExportIssue.map(SyncNowResult.failed) ?? .upToDate
     }
 
@@ -301,6 +303,7 @@ final class CloudSyncMonitor {
     }
 
     private func resetSyncDates() {
+        isUploadPostponed = false
         lastUpload = nil
         lastDownload = nil
         UserDefaults.standard.removeObject(forKey: Self.lastUploadKey)
@@ -335,6 +338,7 @@ final class CloudSyncMonitor {
         case .export:
             lastExportEnd = endDate
             lastExportIssue = eventIssue
+            isUploadPostponed = !event.succeeded && eventIssue == nil
             if event.succeeded { record(upload: endDate) }
         case .import:
             if event.succeeded {
@@ -368,6 +372,10 @@ final class CloudSyncMonitor {
 
         if isMissingAccountError(nsError) {
             return .noAccess
+        }
+        // iOS cut the sync off to save resources. The code is undocumented; the next sync carries on from there.
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == 134419 {
+            return nil
         }
         guard let ckError = cloudKitError(in: error) else {
             return .other(error.localizedDescription)

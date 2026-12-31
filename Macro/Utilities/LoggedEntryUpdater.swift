@@ -423,6 +423,7 @@ enum LoggedEntryUpdater {
                 originalFoodItem: ingredient.ingredientItem,
                 parentEntry: log,
                 timestamp: log.timestamp,
+                timeZoneID: log.timeZoneID,
                 location: log.location,
                 savedLocation: log.savedLocation,
                 loggedQuantity: ingredient.quantity * multiplier,

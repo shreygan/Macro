@@ -2,7 +2,7 @@
 //  BackupRestorer.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
@@ -784,6 +784,7 @@ extension MacroBackup.LogRecord {
             category: relationships.category(category),
             foodGroup: relationships.foodGroup(foodGroup),
             timestamp: timestamp,
+            timeZoneID: timeZoneID,
             location: location,
             savedLocation: savedLocation,
             loggedQuantity: loggedQuantity,

@@ -2,13 +2,14 @@
 //  MacroBackup.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
 import SwiftData
 import UniformTypeIdentifiers
 
+// New fields have to be optional, here and in every record below, or older backups can't be read.
 nonisolated struct MacroBackup: Codable, Sendable {
     static let formatIdentifier = "com.macro.backup"
     static let currentVersion = 2
@@ -201,6 +202,7 @@ nonisolated struct MacroBackup: Codable, Sendable {
         var aiAssumptions: String? = nil
         var aiOriginal: AIOriginal? = nil
         var isHiddenFromRecents: Bool? = nil
+        var timeZoneID: String? = nil
     }
 
     struct HydrationRecord: Codable, Sendable, Equatable {
@@ -514,7 +516,8 @@ extension MacroBackup {
             aiDescription: log.aiDescription,
             aiAssumptions: log.aiAssumptions,
             aiOriginal: log.aiOriginal,
-            isHiddenFromRecents: log.isHiddenFromRecents ? true : nil
+            isHiddenFromRecents: log.isHiddenFromRecents ? true : nil,
+            timeZoneID: log.timeZoneID
         )
     }
 
