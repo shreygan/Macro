@@ -65,3 +65,9 @@ fastlane/test_output
 
 # Local plans
 Plans/
+
+# Local extras
+Ω Extra/
+
+# Python
+__pycache__/
