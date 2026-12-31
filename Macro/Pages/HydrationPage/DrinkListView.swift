@@ -50,7 +50,6 @@ struct DrinkListView: View {
 
     @State private var pinned: [PinnedDrink] = []
     @State private var query = ""
-    @State private var focusManager = SwipeFocusManager()
     @State private var foodToShow: FoodItem?
     @State private var showNewDrink = false
     @State private var foodToEdit: FoodItem?
@@ -230,7 +229,7 @@ struct DrinkListView: View {
                 .presentationDetents([.large])
             }
         }
-        .environment(focusManager)
+        .withGlobalSwipeDismissal()
         .onAppear { pinned = pinnedFromStore }
         .onDisappear { flushPendingOrder() }
         .onChange(of: pinnedFromStore.map(\.id)) { _, ids in

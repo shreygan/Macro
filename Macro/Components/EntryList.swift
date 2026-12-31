@@ -11,7 +11,12 @@ import SwiftUI
 struct EntryList<Item: Identifiable & Equatable, RowContent: View>: View {
     @Environment(\.modelContext) private var modelContext
 
-    @State private var focusManager = SwipeFocusManager()
+    @Environment(SwipeFocusManager.self) private var screenFocusManager: SwipeFocusManager?
+    @State private var ownFocusManager = SwipeFocusManager()
+
+    private var focusManager: SwipeFocusManager {
+        screenFocusManager ?? ownFocusManager
+    }
 
     var title: String? = nil
 
@@ -29,19 +34,24 @@ struct EntryList<Item: Identifiable & Equatable, RowContent: View>: View {
     var isFavorited: ((Item) -> Bool)? = nil
     var onHide: ((Item) -> Void)? = nil
     var isHidden: ((Item) -> Bool)? = nil
+    var onRemove: ((Item) -> Void)? = nil
+    var allowsLibraryActions: ((Item) -> Bool)? = nil
 
     var body: some View {
         let content = RowGroup(.divider, isLazy: isLazy) {
             ForEach(items) { item in
                 if allowSwipeActions {
+                    let libraryActions = allowsLibraryActions?(item) ?? true
                     let deleteAction: (() -> Void)? =
-                        onDelete != nil ? { onDelete?(item) } : nil
+                        onDelete != nil && libraryActions ? { onDelete?(item) } : nil
                     let editAction: (() -> Void)? =
-                        onEdit != nil ? { onEdit?(item) } : nil
+                        onEdit != nil && libraryActions ? { onEdit?(item) } : nil
                     let favoriteAction: (() -> Void)? =
-                        onFavorite != nil ? { onFavorite?(item) } : nil
+                        onFavorite != nil && libraryActions ? { onFavorite?(item) } : nil
                     let hideAction: (() -> Void)? =
-                        onHide != nil ? { onHide?(item) } : nil
+                        onHide != nil && libraryActions ? { onHide?(item) } : nil
+                    let removeAction: (() -> Void)? =
+                        onRemove != nil ? { onRemove?(item) } : nil
 
                     CustomSwipeRow(
                         content: { rowContent(item) },
@@ -51,7 +61,8 @@ struct EntryList<Item: Identifiable & Equatable, RowContent: View>: View {
                         onFavorite: favoriteAction,
                         isFavorited: isFavorited?(item) ?? false,
                         onHide: hideAction,
-                        isHidden: isHidden?(item) ?? false
+                        isHidden: isHidden?(item) ?? false,
+                        onRemove: removeAction
                     )
                     .transition(
                         .asymmetric(

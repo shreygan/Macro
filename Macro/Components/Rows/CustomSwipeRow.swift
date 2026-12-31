@@ -25,6 +25,8 @@ struct CustomSwipeRow<Content: View>: View {
     var onHide: (() -> Void)? = nil
     var isHidden: Bool = false
 
+    var onRemove: (() -> Void)? = nil
+
     @Environment(SwipeFocusManager.self) private var focusManager
 
     @State private var horizontalOffset: CGFloat = 0
@@ -55,7 +57,7 @@ struct CustomSwipeRow<Content: View>: View {
         let buttonCount =
             (onDelete != nil ? 1 : 0) + (onEdit != nil ? 1 : 0)
             + (onFavorite != nil ? 1 : 0) + (onPin != nil ? 1 : 0)
-            + (onHide != nil ? 1 : 0)
+            + (onHide != nil ? 1 : 0) + (onRemove != nil ? 1 : 0)
 
         if buttonCount == 0 { return 0 }
 
@@ -101,6 +103,12 @@ struct CustomSwipeRow<Content: View>: View {
     }
 
     var body: some View {
+        let deleteCount = onDelete != nil ? 1 : 0
+        let removeCount = deleteCount + (onRemove != nil ? 1 : 0)
+        let hideCount = removeCount + (onHide != nil ? 1 : 0)
+        let editCount = hideCount + (onEdit != nil ? 1 : 0)
+        let pinCount = editCount + (onPin != nil ? 1 : 0)
+
         ZStack(alignment: .trailing) {
 
             HStack(spacing: buttonSpacing) {
@@ -109,8 +117,7 @@ struct CustomSwipeRow<Content: View>: View {
                         symbol: isFavorited ? "star.slash.fill" : "star.fill",
                         color: .yellow,
                         title: isFavorited ? unfavoriteTitle : favoriteTitle,
-                        positionFromRight: (onDelete != nil ? 1 : 0) + (onEdit != nil ? 1 : 0)
-                            + (onPin != nil ? 1 : 0) + (onHide != nil ? 1 : 0),
+                        positionFromRight: pinCount,
                         action: onFavorite
                     )
                 }
@@ -120,8 +127,7 @@ struct CustomSwipeRow<Content: View>: View {
                         symbol: isPinned ? "pin.slash.fill" : "pin.fill",
                         color: .orange,
                         title: isPinned ? "Unpin" : "Pin",
-                        positionFromRight: (onDelete != nil ? 1 : 0) + (onEdit != nil ? 1 : 0)
-                            + (onHide != nil ? 1 : 0),
+                        positionFromRight: editCount,
                         action: onPin
                     )
                 }
@@ -131,7 +137,7 @@ struct CustomSwipeRow<Content: View>: View {
                         symbol: "pencil",
                         color: .gray,
                         title: editTitle,
-                        positionFromRight: (onDelete != nil ? 1 : 0) + (onHide != nil ? 1 : 0),
+                        positionFromRight: hideCount,
                         action: onEdit
                     )
                 }
@@ -141,8 +147,18 @@ struct CustomSwipeRow<Content: View>: View {
                         symbol: isHidden ? "eye.fill" : "eye.slash.fill",
                         color: .indigo,
                         title: isHidden ? "Unhide" : "Hide",
-                        positionFromRight: onDelete != nil ? 1 : 0,
+                        positionFromRight: removeCount,
                         action: onHide
+                    )
+                }
+
+                if let onRemove {
+                    actionButton(
+                        symbol: "minus",
+                        color: .blue,
+                        title: "Remove",
+                        positionFromRight: deleteCount,
+                        action: onRemove
                     )
                 }
 
