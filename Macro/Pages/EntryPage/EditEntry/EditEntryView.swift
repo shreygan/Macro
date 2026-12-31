@@ -582,6 +582,10 @@ struct EditEntryView: View {
             foodItem.servingWeight = parseOptionalDouble(servingWeight)
             foodItem.servingWeightUnit = servingWeightUnit
             foodItem.isAIEstimated = isAIEstimated
+            if !isAIEstimated {
+                foodItem.aiDescription = nil
+                foodItem.aiAssumptions = nil
+            }
             foodItem.calories = parseDouble(calorieValue)
             foodItem.protein = parseDouble(proteinValue)
             foodItem.carbs = parseDouble(carbsValue)

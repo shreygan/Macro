@@ -45,6 +45,9 @@ struct AddRecipeView: View {
     @State private var showIngredientSelectionSheet = false
 
     @State private var stickyNote: String = ""
+    @State private var isAIEstimated = false
+    @State private var aiDescription: String?
+    @State private var aiAssumptions: [String] = []
 
     @State private var focusManager = SwipeFocusManager()
 
@@ -107,6 +110,9 @@ struct AddRecipeView: View {
             _customServingSize = State(initialValue: state.customServingSize)
             _stickyNote = State(initialValue: state.stickyNote)
             _draftIngredients = State(initialValue: prefill.ingredients)
+            _isAIEstimated = State(initialValue: prefill.isAIEstimated)
+            _aiDescription = State(initialValue: prefill.aiDescription)
+            _aiAssumptions = State(initialValue: prefill.aiAssumptions)
         } else if let draft, let state = draft.decodeState(AddRecipeDraftState.self) {
             _name = State(initialValue: state.name)
             _source = State(initialValue: state.source)
@@ -177,6 +183,9 @@ struct AddRecipeView: View {
         customServingSize = empty.customServingSize
         draftIngredients = []
         stickyNote = empty.stickyNote
+        isAIEstimated = false
+        aiDescription = nil
+        aiAssumptions = []
         filledDetails = Self.details(of: empty)
         copiedItem = nil
         filledFromID = nil
@@ -254,6 +263,9 @@ struct AddRecipeView: View {
         isCustomDefaultServing = state.isCustomDefaultServing
         customServingSize = state.customServingSize
         draftIngredients = prefill.ingredients
+        isAIEstimated = recipe.isAIEstimated
+        aiDescription = prefill.aiDescription
+        aiAssumptions = prefill.aiAssumptions
         filledDetails = Self.details(of: prefill)
         copiedItem = Self.fullState(of: prefill)
         filledFromID = recipe.id
@@ -279,6 +291,7 @@ struct AddRecipeView: View {
 
     @discardableResult
     private func saveDraft() -> Bool {
+        guard !isResumedDraft || DraftStore.exists(id: draftID, in: modelContext) else { return false }
         let state = draftState
         guard state != .empty else {
             DraftStore.delete(id: draftID, in: modelContext)
@@ -527,7 +540,7 @@ struct AddRecipeView: View {
             servingUnit: resolvedUnit,
             servingWeight: finalWeight,
             servingWeightUnit: servingWeightUnit,
-            isAIEstimated: false,
+            isAIEstimated: isAIEstimated,
             calories: totalCalories,
             protein: totalProtein,
             carbs: totalCarbs,
@@ -538,6 +551,7 @@ struct AddRecipeView: View {
             defaultLocation: defaultLocation,
             stickyNote: resolvedStickyNote
         )
+        newRecipe.setAIDetails(description: aiDescription, assumptions: aiAssumptions)
 
         modelContext.insert(newRecipe)
 

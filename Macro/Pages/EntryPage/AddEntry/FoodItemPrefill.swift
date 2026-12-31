@@ -35,7 +35,9 @@ extension FoodItem {
             customServingSize: customServingSize.map { Self.prefillString($0) } ?? "1",
             stickyNote: "",
             defaultLocation: defaultLocation,
-            drink: type == .drink ? duplicateDrinkForm(unit: unit, pinsDrink: pinsDrink) : nil
+            drink: type == .drink ? duplicateDrinkForm(unit: unit, pinsDrink: pinsDrink) : nil,
+            aiDescription: isAIEstimated ? aiDescription : nil,
+            aiAssumptions: isAIEstimated && !aiAssumptionLines.isEmpty ? aiAssumptionLines : nil
         )
     }
 
@@ -69,6 +71,12 @@ extension FoodItem {
         let ingredients = (recipeIngredients ?? [])
             .sorted { $0.displayOrder < $1.displayOrder }
             .map { DraftRecipeIngredient(recipeIngredient: $0) }
-        return AddRecipePrefill(state: state, ingredients: ingredients)
+        return AddRecipePrefill(
+            state: state,
+            ingredients: ingredients,
+            isAIEstimated: isAIEstimated,
+            aiDescription: isAIEstimated ? aiDescription : nil,
+            aiAssumptions: isAIEstimated ? aiAssumptionLines : []
+        )
     }
 }
