@@ -2,7 +2,7 @@
 //  MainView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -145,6 +145,11 @@ struct MainView: View {
             }
         } onCancellation: {
             snapshotDocument = nil
+        }
+        .task {
+            if BackupRestorer.takeUnfinishedPhotosMark() {
+                toastCenter?.show(.restoredWithoutSomePhotos)
+            }
         }
         .task {
             await restoreFromICloudIfNeeded()

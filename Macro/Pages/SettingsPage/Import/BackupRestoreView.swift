@@ -275,16 +275,18 @@ struct BackupRestoreView: View {
 }
 
 extension Toast {
+    static var restoredWithoutSomePhotos: Toast {
+        Toast(
+            group: Toast.dataTransferGroup,
+            kind: .warning,
+            symbol: "exclamationmark.triangle",
+            title: String(localized: "Restored Without Some Photos"),
+            message: String(localized: "Merge again with Add Missing Photos on")
+        )
+    }
+
     static func backupRestored(_ summary: BackupRestoreSummary) -> Toast {
-        if summary.photosIncomplete {
-            return Toast(
-                group: Toast.dataTransferGroup,
-                kind: .warning,
-                symbol: "exclamationmark.triangle",
-                title: String(localized: "Restored Without Some Photos"),
-                message: String(localized: "Merge again with Add Missing Photos on")
-            )
-        }
+        if summary.photosIncomplete { return .restoredWithoutSomePhotos }
         return Toast(
             group: Toast.dataTransferGroup,
             kind: .success,
