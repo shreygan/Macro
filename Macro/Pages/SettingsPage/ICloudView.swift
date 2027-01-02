@@ -2,7 +2,7 @@
 //  ICloudView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/16/26.
+//  Created by Shrey Gangwar on 2026-10-16.
 //
 
 import SwiftData
@@ -25,6 +25,7 @@ struct ICloudView: View {
     @State private var isShowingBackupSaver = false
     @AppStorage(AutomaticBackup.enabledKey) private var isAutomaticBackupOn = false
     @AppStorage(AutomaticBackup.lastFailureKey) private var lastAutomaticFailure = ""
+    @AppStorage(AutomaticBackup.lastSkipKey) private var lastAutomaticSkip = ""
 
     private var unavailableReason: String? {
         switch syncMonitor.account {
@@ -311,6 +312,9 @@ struct ICloudView: View {
         if isAutomaticBackupOn, !lastAutomaticFailure.isEmpty, !isWeeklyUploading {
             return String(localized: "Last attempt failed · \(lastAutomaticFailure)")
         }
+        if isAutomaticBackupOn, weeklyBackup != nil, !lastAutomaticSkip.isEmpty, !isWeeklyUploading {
+            return String(localized: "Not replaced · \(lastAutomaticSkip)")
+        }
         if isAutomaticBackupOn, weeklyBackup == nil, !isWeeklyUploading {
             return String(localized: "First backup runs while charging on Wi-Fi")
         }
@@ -324,7 +328,7 @@ struct ICloudView: View {
                 title: "Back Up Weekly",
                 subtitle: weeklyToggleSubtitle,
                 animatesSubtitle: true,
-                info: String(localized: "Keeps one backup that replaces itself about once a week, made by whichever of your devices is charging on Wi-Fi first. This setting applies to all your devices, and the backup doesn't count toward your \(CloudBackupStore.maxBackups) backups."),
+                info: String(localized: "Keeps one backup that replaces itself about once a week, made by whichever of your devices is charging on Wi-Fi first. This setting applies to all your devices, and the backup doesn't count toward your \(CloudBackupStore.maxBackups) backups. If Macro has lost a lot since the last backup, it's kept until you delete it."),
                 isOn: $isAutomaticBackupOn
             )
             .disabled(unavailableReason != nil && !isAutomaticBackupOn)

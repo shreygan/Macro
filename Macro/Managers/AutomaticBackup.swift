@@ -2,7 +2,7 @@
 //  AutomaticBackup.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/16/26.
+//  Created by Shrey Gangwar on 2026-10-16.
 //
 
 import BackgroundTasks
@@ -14,6 +14,7 @@ import SwiftData
 enum AutomaticBackup {
     static let enabledKey = "automaticBackupsEnabled"
     static let lastFailureKey = "lastAutomaticBackupFailure"
+    static let lastSkipKey = "lastAutomaticBackupSkip"
 
     private static let taskIdentifier = "com.Shreyanka.Macro.automaticBackup"
     private static let lastBackupKey = "lastAutomaticBackup"
@@ -23,6 +24,8 @@ enum AutomaticBackup {
     private static let overdueAge: TimeInterval = 10 * 24 * 60 * 60
     private static let syncWait: Duration = .seconds(90)
     private static let freshnessSlack: TimeInterval = 12 * 60 * 60
+    private static let acceptedLoss = 10
+    private static let largestAcceptedLoss = 50
     private static let cloudSettings = NSUbiquitousKeyValueStore.default
 
     private static var store: CloudBackupStore?
@@ -96,7 +99,7 @@ enum AutomaticBackup {
             }
         } else {
             UserDefaults.standard.removeObject(forKey: enabledSinceKey)
-            UserDefaults.standard.removeObject(forKey: lastFailureKey)
+            setLastProblem()
             if store?.isAutomaticUpload == true {
                 store?.cancelBackup()
             }
@@ -142,26 +145,30 @@ enum AutomaticBackup {
             try await store.refresh()
         } catch {
             if !(error is CancellationError) {
-                UserDefaults.standard.set(syncMonitor.message(for: error), forKey: lastFailureKey)
+                setLastProblem(failure: syncMonitor.message(for: error))
             }
             schedule(retrying: true)
             return false
         }
 
-        if let latest = store.backups.first(where: \.isAutomatic)?.createdAt {
-            UserDefaults.standard.set(latest, forKey: lastBackupKey)
-            if Date().timeIntervalSince(latest) < interval - freshnessSlack {
-                UserDefaults.standard.removeObject(forKey: lastFailureKey)
+        let latest = store.backups.first(where: \.isAutomatic)
+        if let latest {
+            UserDefaults.standard.set(latest.createdAt, forKey: lastBackupKey)
+            if Date().timeIntervalSince(latest.createdAt) < interval - freshnessSlack {
+                setLastProblem()
                 schedule()
                 return true
             }
         }
 
         guard hasData(in: container.mainContext) else {
-            UserDefaults.standard.set(
-                String(localized: "Skipped because Macro has no data"),
-                forKey: lastFailureKey
-            )
+            setLastProblem(failure: String(localized: "Skipped because Macro has no data"))
+            schedule(retrying: true)
+            return false
+        }
+
+        if let latest, let loss = loss(since: latest, in: container.mainContext) {
+            setLastProblem(skip: loss)
             schedule(retrying: true)
             return false
         }
@@ -174,12 +181,12 @@ enum AutomaticBackup {
         do {
             try await store.backUp(from: container.mainContext, automatic: true)
             UserDefaults.standard.set(Date(), forKey: lastBackupKey)
-            UserDefaults.standard.removeObject(forKey: lastFailureKey)
+            setLastProblem()
             schedule()
             return true
         } catch {
             if !(error is CancellationError) {
-                UserDefaults.standard.set(syncMonitor.message(for: error), forKey: lastFailureKey)
+                setLastProblem(failure: syncMonitor.message(for: error))
             }
             schedule(retrying: true)
             return false
@@ -195,10 +202,50 @@ enum AutomaticBackup {
         return true
     }
 
+    private static func setLastProblem(failure: String? = nil, skip: String? = nil) {
+        UserDefaults.standard.set(failure, forKey: lastFailureKey)
+        UserDefaults.standard.set(skip, forKey: lastSkipKey)
+    }
+
+    // Onboarding always adds Water and Coffee, so built-in drinks don't count as data.
     private static func hasData(in context: ModelContext) -> Bool {
-        let foods = (try? context.fetchCount(FetchDescriptor<FoodItem>())) ?? 0
-        let logs = (try? context.fetchCount(FetchDescriptor<LoggedEntry>())) ?? 0
-        return foods + logs > 0
+        let foods = FetchDescriptor<FoodItem>(predicate: #Predicate { $0.seedKey == nil })
+        return count(foods, in: context) + count(FetchDescriptor<LoggedEntry>(), in: context) > 0
+    }
+
+    static func loss(since backup: CloudBackup, in context: ModelContext) -> String? {
+        func missing(_ before: Int?, _ now: Int) -> Int? {
+            guard let before else { return nil }
+            let accepted = min(max(acceptedLoss, before / 5), largestAcceptedLoss)
+            return before - now > accepted ? before - now : nil
+        }
+
+        // Anything added since the backup is left out, or it would make up for what's gone.
+        let date = backup.createdAt
+        let logs = FetchDescriptor<LoggedEntry>(predicate: #Predicate { $0.parentEntry == nil && $0.timestamp <= date })
+        if let count = missing(backup.logCount, count(logs, in: context)) {
+            return String(localized: "\(count) logs are missing")
+        }
+        let foods = FetchDescriptor<FoodItem>(predicate: #Predicate { $0.dateAdded <= date })
+        if let count = missing(backup.foodCount, count(foods, in: context)) {
+            return String(localized: "\(count) library entries are missing")
+        }
+        let photos = FetchDescriptor<EntryPhoto>(
+            predicate: #Predicate { photo in
+                if let log = photo.parentEntry { log.timestamp <= date } else { false }
+            }
+        )
+        if let count = missing(backup.logPhotoCount, count(photos, in: context)) {
+            return String(localized: "\(count) photos are missing")
+        }
+        return nil
+    }
+
+    private static func count<Model: PersistentModel>(
+        _ descriptor: FetchDescriptor<Model>,
+        in context: ModelContext
+    ) -> Int {
+        (try? context.fetchCount(descriptor)) ?? 0
     }
 
     private static func schedule(retrying: Bool = false) {
