@@ -26,7 +26,12 @@ trap 'rm -rf "$work"' EXIT
 
 xcrun devicectl device info apps --device "$device" --bundle-id $bundle_id --json-output "$work/apps.json" >/dev/null 2>&1 \
     || fail "Couldn't check the iPhone. Unlock it and try again."
-if ! grep -q "\"$bundle_id\"" "$work/apps.json"; then
+installed=$(python3 -I -c '
+import json, sys
+apps = json.load(open(sys.argv[1]))["result"]["apps"]
+print(any(app.get("bundleIdentifier") == sys.argv[2] for app in apps))' "$work/apps.json" $bundle_id) \
+    || fail "Couldn't check the iPhone. Unlock it and try again."
+if [[ "$installed" != True ]]; then
     echo "Macro isn't on this iPhone yet, so there's nothing to copy."
     exit 0
 fi
@@ -87,7 +92,7 @@ counts() {
 }
 last=("$copies"/*.store(Nom[1]))
 now=$(counts "$work/default.store")
-[[ -z "$last" ]] || earlier=$(counts "$last")
+[[ -z "$last" ]] || earlier=$(counts "file:$last?immutable=1")
 
 version=$(awk -F'  ' 'END { print $2 }' "$installs" 2>/dev/null) || version=
 copy="$copies/$(date '+%Y-%m-%d %H%M%S') ${version:-unknown}.store"
