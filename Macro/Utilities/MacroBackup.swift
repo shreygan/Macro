@@ -253,6 +253,12 @@ nonisolated struct MacroBackup: Codable, Sendable {
         return count(logs) + drafts.reduce(0) { $0 + $1.photos.count }
     }
 
+    func slice(for photo: PhotoRecord) -> PhotoSlice? {
+        guard let index = photo.index, photoSlices.indices.contains(index), photoSlices[index].length > 0
+        else { return nil }
+        return photoSlices[index]
+    }
+
     var photoByteCount: Int64 {
         photoSlices.reduce(0) { $0 + Int64($1.length) }
     }

@@ -2,7 +2,7 @@
 //  MacroBackupFile.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/16/26.
+//  Created by Shrey Gangwar on 2026-10-16.
 //
 
 import Foundation
@@ -229,34 +229,45 @@ nonisolated struct MacroBackupFile: Sendable {
         let photos: [MacroBackup.PhotoRecord]
     }
 
-    func attachPhotos(_ jobs: [PhotoJob], container: ModelContainer) throws {
+    func attachPhotos(_ jobs: [PhotoJob], container: ModelContainer) throws -> Int {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
 
         var context = ModelContext(container)
         var batchBytes = 0
+        var attachedCount = 0
 
         for job in jobs {
             try autoreleasepool {
                 let owner = context.model(for: job.owner)
+                // Photos have no ID, so their data tells which ones the log already has.
+                let existing = (owner as? LoggedEntry)?.photos ?? []
+                var unmatched = existing.map(\.imageData)
+                var orders = Set(existing.map(\.displayOrder))
+
                 for record in job.photos {
-                    guard let index = record.index, backup.photoSlices.indices.contains(index) else {
-                        continue
-                    }
-                    let slice = backup.photoSlices[index]
-                    guard slice.length > 0 else { continue }
+                    guard let slice = backup.slice(for: record) else { continue }
 
                     try handle.seek(toOffset: slice.offset)
                     guard let data = try handle.read(upToCount: Int(slice.length)),
                         data.count == Int(slice.length)
                     else { throw MacroBackupFileError.invalid }
 
+                    if let match = unmatched.firstIndex(of: data) {
+                        unmatched.remove(at: match)
+                        continue
+                    }
+
+                    let order = orders.contains(record.displayOrder)
+                        ? (orders.max() ?? -1) + 1 : record.displayOrder
+                    orders.insert(order)
+
                     let photo = EntryPhoto(
                         imageData: data,
                         scale: record.scale,
                         offsetX: record.offsetX,
                         offsetY: record.offsetY,
-                        displayOrder: record.displayOrder
+                        displayOrder: order
                     )
                     context.insert(photo)
                     if job.isDraft {
@@ -265,6 +276,7 @@ nonisolated struct MacroBackupFile: Sendable {
                         photo.parentEntry = owner as? LoggedEntry
                     }
                     batchBytes += data.count
+                    attachedCount += 1
                 }
             }
 
@@ -276,6 +288,7 @@ nonisolated struct MacroBackupFile: Sendable {
         }
 
         try context.save()
+        return attachedCount
     }
 }
 

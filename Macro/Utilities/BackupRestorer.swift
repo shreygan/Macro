@@ -71,17 +71,37 @@ enum BackupRestoreError: LocalizedError {
 struct BackupRestorer {
     let context: ModelContext
 
-    func restore(_ file: MacroBackupFile, mode: BackupRestoreMode) async throws
+    func logsMissingPhotos(from backup: MacroBackup) -> [(log: LoggedEntry, photos: [MacroBackup.PhotoRecord])] {
+        var photosByLogID: [UUID: [MacroBackup.PhotoRecord]] = [:]
+        for record in backup.logs {
+            let photos = record.photos.filter { backup.slice(for: $0) != nil }
+            if !photos.isEmpty { photosByLogID[record.id] = photos }
+        }
+
+        let ids = Array(photosByLogID.keys)
+        let logs = (try? context.fetch(FetchDescriptor<LoggedEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
+        return logs.compactMap { log in
+            guard let photos = photosByLogID[log.id], (log.photos?.count ?? 0) < photos.count else { return nil }
+            return (log, photos)
+        }
+    }
+
+    func restore(_ file: MacroBackupFile, mode: BackupRestoreMode, addsMissingPhotos: Bool = false) async throws
         -> BackupRestoreSummary
     {
         switch mode {
         case .merge:
             let photos = PendingBackupPhotos()
+            if addsMissingPhotos {
+                for missing in logsMissingPhotos(from: file.backup) {
+                    photos.add(missing.log, isDraft: false, photos: missing.photos)
+                }
+            }
             var summary = apply(file.backup, exact: false, photos: photos)
             try saveOrRollback()
             SyncDeduplicator.run(in: context)
             do {
-                try await attach(photos, from: file)
+                summary.photos = try await attach(photos, from: file)
             } catch {
                 summary.photosIncomplete = true
             }
@@ -122,17 +142,17 @@ struct BackupRestorer {
 
     private func applyExactly(_ file: MacroBackupFile) async throws -> BackupRestoreSummary {
         let photos = PendingBackupPhotos()
-        let summary = apply(file.backup, exact: true, photos: photos)
+        var summary = apply(file.backup, exact: true, photos: photos)
         try context.save()
-        try await attach(photos, from: file)
+        summary.photos = try await attach(photos, from: file)
         return summary
     }
 
-    private func attach(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws {
+    private func attach(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
         let jobs = photos.jobs
-        guard !jobs.isEmpty else { return }
+        guard !jobs.isEmpty else { return 0 }
         let container = context.container
-        try await Task.detached(priority: .userInitiated) {
+        return try await Task.detached(priority: .userInitiated) {
             try file.attachPhotos(jobs, container: container)
         }.value
     }
@@ -338,7 +358,6 @@ struct BackupRestorer {
             }
             record.insert(relationships: relationships, photos: photos, in: context)
             summary.logs += 1
-            summary.photos += record.photoCount
         }
 
         let existingDraftIDs = Set(
@@ -347,7 +366,6 @@ struct BackupRestorer {
         for record in backup.drafts where !existingDraftIDs.contains(record.id) {
             let food = record.foodItemID.flatMap { foodsByID[$0] }
             guard record.insert(foodItem: food, photos: photos, in: context) != nil else { continue }
-            summary.photos += record.photos.count
             summary.drafts += 1
         }
 
@@ -758,10 +776,6 @@ extension MacroBackup.FoodRecord {
 }
 
 extension MacroBackup.LogRecord {
-    var photoCount: Int {
-        children.reduce(photos.count) { $0 + $1.photoCount }
-    }
-
     @MainActor
     @discardableResult
     func insert(

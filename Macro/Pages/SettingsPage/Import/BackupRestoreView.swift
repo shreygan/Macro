@@ -2,7 +2,7 @@
 //  BackupRestoreView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import SwiftData
@@ -26,6 +26,8 @@ struct BackupRestoreView: View {
         self.file = file
         _mode = State(initialValue: defaultMode)
     }
+    @State private var logsMissingPhotos = 0
+    @State private var addsMissingPhotos = false
     @State private var isRestoring = false
     @State private var showReplaceConfirmation = false
     @State private var restoreAlert: DataTransferAlert?
@@ -98,6 +100,21 @@ struct BackupRestoreView: View {
 
                         Divider()
                             .padding(.leading, 16)
+
+                        if mode == .merge && logsMissingPhotos > 0 {
+                            ToggleRow(
+                                icon: .customSymbol("photo.on.rectangle"),
+                                title: "Add Missing Photos",
+                                subtitle: logsMissingPhotos == 1
+                                    ? "1 log has fewer photos than in this backup."
+                                    : "\(logsMissingPhotos) logs have fewer photos than in this backup.",
+                                isOn: $addsMissingPhotos
+                            )
+                            .disabled(isRestoring)
+
+                            Divider()
+                                .padding(.leading, 16)
+                        }
 
                         InformationRow(description: modeInfo)
 
@@ -172,6 +189,10 @@ struct BackupRestoreView: View {
             )
         }
         .dataTransferAlert($restoreAlert)
+        .onChange(of: syncMonitor.isInitialRestoreInProgress, initial: true) { _, isInProgress in
+            logsMissingPhotos = isInProgress
+                ? 0 : BackupRestorer(context: modelContext).logsMissingPhotos(from: backup).count
+        }
         .onLeave { cancelPendingRestore() }
     }
 
@@ -233,7 +254,7 @@ struct BackupRestoreView: View {
 
             do {
                 let result = try await BackupRestorer(context: modelContext)
-                    .restore(file, mode: .merge)
+                    .restore(file, mode: .merge, addsMissingPhotos: addsMissingPhotos)
                 file.remove()
                 Task { await PendingLocationNamer.run(in: modelContext) }
                 isRestoring = false
@@ -261,7 +282,7 @@ extension Toast {
                 kind: .warning,
                 symbol: "exclamationmark.triangle",
                 title: String(localized: "Restored Without Some Photos"),
-                message: String(localized: "Some photos couldn't be added")
+                message: String(localized: "Merge again with Add Missing Photos on")
             )
         }
         return Toast(
