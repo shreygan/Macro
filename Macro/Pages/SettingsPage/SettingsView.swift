@@ -2,7 +2,7 @@
 //  SettingsView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/29/26.
+//  Created by Shrey Gangwar on 2026-09-29.
 //
 
 import SwiftData
@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var backupAlert: DataTransferAlert?
     @State private var pendingErase: PendingBackupFollowUp?
     @AppStorage(AutomaticBackup.enabledKey) private var isAutomaticBackupOn = false
+    @AppStorage(AutomaticBackup.lastSkipKey) private var lastAutomaticSkip = ""
 
     private let maxDayStartMinutes = 12 * 60
 
@@ -46,6 +47,9 @@ struct SettingsView: View {
         case .noAccess, .notSignedIn: return ("icloud.slash", String(localized: "No iCloud Access"))
         case .other: return ("exclamationmark.icloud", String(localized: "Couldn't Sync"))
         case .offline, nil: break
+        }
+        if isAutomaticBackupOn, !lastAutomaticSkip.isEmpty {
+            return ("exclamationmark.icloud", lastAutomaticSkip)
         }
         if isAutomaticBackupOn,
             let reference = AutomaticBackup.lastBackupOrEnabledDate,

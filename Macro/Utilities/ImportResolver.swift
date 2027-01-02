@@ -2,7 +2,7 @@
 //  ImportResolver.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import Foundation
@@ -113,5 +113,16 @@ struct ImportResolver {
         return nameMatches.first {
             LibraryCSV.normalized($0.source?.source ?? "") == source
         } ?? (source.isEmpty ? nameMatches.first : nil)
+    }
+
+    // Recipes are left as Food: a recipe log with no ingredients drops to 0 kcal when its amount changes.
+    func takeTypes(from library: [FoodItem], for logs: inout [DraftLogEntry]) {
+        for index in logs.indices where !logs[index].hasStatedType && logs[index].components.isEmpty {
+            let log = logs[index]
+            guard let food = matchFood(id: log.foodID, name: log.name, source: log.source, in: library),
+                food.type != .recipe
+            else { continue }
+            logs[index].typeRawValue = food.type.rawValue
+        }
     }
 }

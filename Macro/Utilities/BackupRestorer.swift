@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftData
+import UIKit
 
 enum BackupRestoreMode: String, CaseIterable {
     case merge = "Merge"
@@ -62,52 +63,112 @@ enum BackupRestoreError: LocalizedError {
         case .recovered(let error):
             return "The backup couldn't be restored, so your previous data was put back. \(error.localizedDescription)"
         case .unrecovered(let error, _):
-            return "The backup couldn't be restored and your previous data couldn't be put back automatically. Save a copy of your previous data now, then restore it from Import › Full Backup. \(error.localizedDescription)"
+            return "\(Self.unrecoveredMessage) \(error.localizedDescription)"
         }
     }
+
+    static let unrecoveredMessage = "The backup couldn't be restored and your previous data couldn't be put back automatically. Save a copy of your previous data now, then restore it from Import › Full Backup."
 }
 
 @MainActor
 struct BackupRestorer {
+    private static let unfinishedPhotosKey = "hasUnfinishedPhotoRestore"
+    private static let previousDataFolder = URL.applicationSupportDirectory
+        .appending(path: "Previous Data", directoryHint: .isDirectory)
+
     let context: ModelContext
 
-    func restore(_ file: MacroBackupFile, mode: BackupRestoreMode) async throws
+    static var hasUnfinishedPhotos: Bool {
+        UserDefaults.standard.bool(forKey: unfinishedPhotosKey)
+    }
+
+    static var unsavedPreviousData: URL? {
+        let files = try? FileManager.default.contentsOfDirectory(at: previousDataFolder, includingPropertiesForKeys: nil)
+        return files?.first { $0.pathExtension == "macrobackup" }
+    }
+
+    static func clearUnfinishedPhotos() {
+        UserDefaults.standard.removeObject(forKey: unfinishedPhotosKey)
+    }
+
+    func logsMissingPhotos(from backup: MacroBackup) -> [(log: LoggedEntry, photos: [MacroBackup.PhotoRecord])] {
+        var photosByLogID: [UUID: [MacroBackup.PhotoRecord]] = [:]
+        for record in backup.logs {
+            let photos = record.photos.filter { backup.slice(for: $0) != nil }
+            if !photos.isEmpty { photosByLogID[record.id] = photos }
+        }
+
+        let ids = Array(photosByLogID.keys)
+        let logs = (try? context.fetch(FetchDescriptor<LoggedEntry>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
+        return logs.compactMap { log in
+            guard let photos = photosByLogID[log.id], (log.photos?.count ?? 0) < photos.count else { return nil }
+            return (log, photos)
+        }
+    }
+
+    func logCount(missingFrom backup: MacroBackup) -> Int {
+        let ids = Set(backup.logs.map(\.id))
+        let logs = (try? context.fetch(FetchDescriptor<LoggedEntry>(predicate: #Predicate { $0.parentEntry == nil }))) ?? []
+        return logs.count { !ids.contains($0.id) }
+    }
+
+    func restore(_ file: MacroBackupFile, mode: BackupRestoreMode, addsMissingPhotos: Bool = false) async throws
         -> BackupRestoreSummary
     {
+        let assertion = BackgroundAssertion(name: "Restore Backup")
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer {
+            UIApplication.shared.isIdleTimerDisabled = false
+            assertion.end()
+        }
+
         switch mode {
         case .merge:
             let photos = PendingBackupPhotos()
+            if addsMissingPhotos {
+                for missing in logsMissingPhotos(from: file.backup) {
+                    photos.add(missing.log, isDraft: false, photos: missing.photos)
+                }
+            }
             var summary = apply(file.backup, exact: false, photos: photos)
             try saveOrRollback()
             SyncDeduplicator.run(in: context)
             do {
-                try await attach(photos, from: file)
+                summary.photos = try await attachLogPhotos(photos, from: file)
             } catch {
                 summary.photosIncomplete = true
             }
+            // Merging again skips these drafts, so there's nothing to tell the user to do if their photos fail.
+            summary.photos += (try? await attachDraftPhotos(photos, from: file)) ?? 0
+            AutomaticBackup.clearLoss()
             return summary
         case .replace:
             let snapshot = try await writeSnapshot()
+            let photos = PendingBackupPhotos()
+            var summary: BackupRestoreSummary
 
             do {
                 try MacroBackupFile.ensureFreeSpace(for: file.backup.photoByteCount)
-                try eraseAll()
+                summary = try replaceRecords(with: file.backup, photos: photos)
             } catch {
                 snapshot.remove()
                 throw BackupRestoreError.nothingChanged(error)
             }
 
             do {
-                let summary = try await applyExactly(file)
+                summary.photos = try await attach(photos, from: file)
                 try? AppSeeder.seedDefaults(into: context)
                 snapshot.remove()
+                AutomaticBackup.clearLoss()
                 return summary
             } catch {
-                context.rollback()
-
+                // The temporary folder is cleared at launch, and Macro may be closed while this runs.
+                let snapshot = (try? snapshot.moved(to: Self.previousDataFolder)) ?? snapshot
                 do {
-                    try eraseAll()
-                    _ = try await applyExactly(snapshot)
+                    let previousPhotos = PendingBackupPhotos()
+                    _ = try replaceRecords(with: snapshot.backup, photos: previousPhotos)
+                    // Without the unfinished photos mark, whose alert says to restore the backup that just failed.
+                    _ = try await attach(previousPhotos.jobs, from: snapshot)
                     snapshot.remove()
                     throw BackupRestoreError.recovered(error)
                 } catch let restoreError as BackupRestoreError {
@@ -120,27 +181,51 @@ struct BackupRestorer {
         }
     }
 
-    private func applyExactly(_ file: MacroBackupFile) async throws -> BackupRestoreSummary {
-        let photos = PendingBackupPhotos()
-        let summary = apply(file.backup, exact: true, photos: photos)
-        try context.save()
-        try await attach(photos, from: file)
-        return summary
+    // One save for the erase and the records, so being cut off never leaves Macro empty.
+    private func replaceRecords(
+        with backup: MacroBackup,
+        photos: PendingBackupPhotos
+    ) throws -> BackupRestoreSummary {
+        do {
+            try context.eraseAllData()
+            let summary = apply(backup, exact: true, photos: photos)
+            try context.save()
+            return summary
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
-    private func attach(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws {
-        let jobs = photos.jobs
-        guard !jobs.isEmpty else { return }
+    private func attach(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
+        let logPhotos = try await attachLogPhotos(photos, from: file)
+        return logPhotos + (try await attachDraftPhotos(photos, from: file))
+    }
+
+    private func attachLogPhotos(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
+        let jobs = photos.jobs.filter { !$0.isDraft }
+        guard !jobs.isEmpty else { return 0 }
+        UserDefaults.standard.set(true, forKey: Self.unfinishedPhotosKey)
+        defer { Self.clearUnfinishedPhotos() }
+        return try await attach(jobs, from: file)
+    }
+
+    private func attachDraftPhotos(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
+        try await attach(photos.jobs.filter(\.isDraft), from: file)
+    }
+
+    private func attach(_ jobs: [MacroBackupFile.PhotoJob], from file: MacroBackupFile) async throws -> Int {
+        guard !jobs.isEmpty else { return 0 }
         let container = context.container
-        try await Task.detached(priority: .userInitiated) {
+        return try await Task.detached(priority: .userInitiated) {
             try file.attachPhotos(jobs, container: container)
         }.value
     }
 
     private func writeSnapshot() async throws -> MacroBackupFile {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Macro Pre-Restore \(UUID().uuidString).macrobackup")
-        return try await MacroBackupFile.create(from: context, at: url)
+        // Made now, as a full disk is a likely reason for needing it later.
+        try FileManager.default.createDirectory(at: Self.previousDataFolder, withIntermediateDirectories: true)
+        return try await MacroBackupFile.create(from: context, at: MacroBackupFile.temporaryURL())
     }
 
     private func saveOrRollback() throws {
@@ -149,16 +234,6 @@ struct BackupRestorer {
         } catch {
             context.rollback()
             throw BackupRestoreError.nothingChanged(error)
-        }
-    }
-
-    private func eraseAll() throws {
-        do {
-            try context.eraseAllData()
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
         }
     }
 
@@ -338,7 +413,6 @@ struct BackupRestorer {
             }
             record.insert(relationships: relationships, photos: photos, in: context)
             summary.logs += 1
-            summary.photos += record.photoCount
         }
 
         let existingDraftIDs = Set(
@@ -347,7 +421,6 @@ struct BackupRestorer {
         for record in backup.drafts where !existingDraftIDs.contains(record.id) {
             let food = record.foodItemID.flatMap { foodsByID[$0] }
             guard record.insert(foodItem: food, photos: photos, in: context) != nil else { continue }
-            summary.photos += record.photos.count
             summary.drafts += 1
         }
 
@@ -758,10 +831,6 @@ extension MacroBackup.FoodRecord {
 }
 
 extension MacroBackup.LogRecord {
-    var photoCount: Int {
-        children.reduce(photos.count) { $0 + $1.photoCount }
-    }
-
     @MainActor
     @discardableResult
     func insert(

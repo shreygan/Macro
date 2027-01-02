@@ -2,7 +2,7 @@
 //  ImportView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/28/26.
+//  Created by Shrey Gangwar on 2026-05-28.
 //
 
 import SwiftData
@@ -289,6 +289,12 @@ struct ImportView: View {
             return
         }
 
+        guard !file.backup.isDevBackupInRealApp else {
+            file.remove()
+            finish(with: .devBackup)
+            return
+        }
+
         withAnimation(.snappy) { loadingKind = nil }
         loadedBackup = file
         showLibraryReview = false
@@ -339,7 +345,9 @@ struct ImportView: View {
                 LogCSV.ExistingLog(id: $0.id, name: $0.name, timestamp: $0.timestamp)
             }
 
-        let result = LogCSV.parse(rows: rows, columns: columns, existing: existing)
+        var result = LogCSV.parse(rows: rows, columns: columns, existing: existing)
+        let library = (try? modelContext.fetch(FetchDescriptor<FoodItem>())) ?? []
+        ImportResolver(context: modelContext).takeTypes(from: library, for: &result.entries)
 
         guard !result.entries.isEmpty || !result.issues.isEmpty else {
             finish(with: .noEntries)

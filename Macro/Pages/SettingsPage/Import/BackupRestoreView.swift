@@ -2,7 +2,7 @@
 //  BackupRestoreView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import SwiftData
@@ -26,8 +26,11 @@ struct BackupRestoreView: View {
         self.file = file
         _mode = State(initialValue: defaultMode)
     }
+    @State private var logsMissingPhotos = 0
+    @State private var addsMissingPhotos = false
     @State private var isRestoring = false
     @State private var showReplaceConfirmation = false
+    @State private var lostLogCount = 0
     @State private var restoreAlert: DataTransferAlert?
     @State private var pendingRestore: PendingBackupFollowUp?
 
@@ -49,6 +52,21 @@ struct BackupRestoreView: View {
         case (.replace, false):
             return "Erases all data on this device, then restores the backup exactly, including settings and list order."
         }
+    }
+
+    private var replaceMessage: String {
+        guard lostLogCount > 0 else {
+            return syncMonitor.hasAccess
+                ? String(localized: "Everything currently in Macro, on all your devices and in iCloud, will be replaced with the contents of this backup. This can't be undone.")
+                : String(localized: "Everything currently in Macro on this device will be replaced with the contents of this backup. This can't be undone.")
+        }
+        let lost = lostLogCount == 1
+            ? String(localized: "1 log isn't in this backup and will be lost.")
+            : String(localized: "\(lostLogCount) logs aren't in this backup and will be lost.")
+        let replaced = syncMonitor.hasAccess
+            ? String(localized: "Everything in Macro, on all your devices and in iCloud, will be replaced. This can't be undone.")
+            : String(localized: "Everything in Macro on this device will be replaced. This can't be undone.")
+        return "\(lost) \(replaced)"
     }
 
     private var logCount: Int {
@@ -99,6 +117,21 @@ struct BackupRestoreView: View {
                         Divider()
                             .padding(.leading, 16)
 
+                        if mode == .merge && logsMissingPhotos > 0 {
+                            ToggleRow(
+                                icon: .customSymbol("photo.on.rectangle"),
+                                title: "Add Missing Photos",
+                                subtitle: logsMissingPhotos == 1
+                                    ? "1 log has fewer photos than in this backup."
+                                    : "\(logsMissingPhotos) logs have fewer photos than in this backup.",
+                                isOn: $addsMissingPhotos
+                            )
+                            .disabled(isRestoring)
+
+                            Divider()
+                                .padding(.leading, 16)
+                        }
+
                         InformationRow(description: modeInfo)
 
                         ZStack {
@@ -127,6 +160,7 @@ struct BackupRestoreView: View {
                                     topPadding: 0
                                 ) {
                                     if mode == .replace {
+                                        lostLogCount = BackupRestorer(context: modelContext).logCount(missingFrom: backup)
                                         showReplaceConfirmation = true
                                     } else {
                                         restore()
@@ -165,13 +199,12 @@ struct BackupRestoreView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(
-                syncMonitor.hasAccess
-                    ? "Everything currently in Macro, on all your devices and in iCloud, will be replaced with the contents of this backup. This can't be undone."
-                    : "Everything currently in Macro on this device will be replaced with the contents of this backup. This can't be undone."
-            )
+            Text(replaceMessage)
         }
         .dataTransferAlert($restoreAlert)
+        .onChange(of: syncMonitor.isInitialRestoreInProgress, initial: true) { _, isInProgress in
+            logsMissingPhotos = isInProgress ? 0 : countLogsMissingPhotos()
+        }
         .onLeave { cancelPendingRestore() }
     }
 
@@ -222,6 +255,10 @@ struct BackupRestoreView: View {
         toastCenter?.show(.backupContinues(String(localized: "Nothing will be erased or restored")))
     }
 
+    private func countLogsMissingPhotos() -> Int {
+        BackupRestorer(context: modelContext).logsMissingPhotos(from: backup).count
+    }
+
     private func restore() {
         guard !isRestoring, !backupStore.isBackingUp else { return }
         isRestoring = true
@@ -233,9 +270,18 @@ struct BackupRestoreView: View {
 
             do {
                 let result = try await BackupRestorer(context: modelContext)
-                    .restore(file, mode: .merge)
-                file.remove()
+                    .restore(file, mode: .merge, addsMissingPhotos: addsMissingPhotos)
                 Task { await PendingLocationNamer.run(in: modelContext) }
+                guard !result.photosIncomplete else {
+                    withAnimation(.snappy) {
+                        isRestoring = false
+                        logsMissingPhotos = countLogsMissingPhotos()
+                    }
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    restoreAlert = .photosNotRestored
+                    return
+                }
+                file.remove()
                 isRestoring = false
                 toastCenter?.show(.backupRestored(result))
                 dismissSettings()
@@ -255,16 +301,7 @@ struct BackupRestoreView: View {
 
 extension Toast {
     static func backupRestored(_ summary: BackupRestoreSummary) -> Toast {
-        if summary.photosIncomplete {
-            return Toast(
-                group: Toast.dataTransferGroup,
-                kind: .warning,
-                symbol: "exclamationmark.triangle",
-                title: String(localized: "Restored Without Some Photos"),
-                message: String(localized: "Some photos couldn't be added")
-            )
-        }
-        return Toast(
+        Toast(
             group: Toast.dataTransferGroup,
             kind: .success,
             symbol: "checkmark",

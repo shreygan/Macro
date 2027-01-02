@@ -2,7 +2,7 @@
 //  LibraryCSV.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/29/26.
+//  Created by Shrey Gangwar on 2026-09-29.
 //
 
 import CoreTransferable
@@ -945,6 +945,12 @@ extension Date {
     }
 }
 
+extension Bundle {
+    nonisolated var appName: String {
+        object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Macro"
+    }
+}
+
 struct ExportDocument: Transferable {
     var data = Data()
     var fileURL: URL?
@@ -972,7 +978,7 @@ struct ExportDocument: Transferable {
             return SentTransferredFile(fileURL, allowAccessingOriginalFile: true)
         }
         .suggestedFileName { document in
-            let name = document.fileName.isEmpty ? "Macro Backup" : document.fileName
+            let name = document.fileName.isEmpty ? "\(Bundle.main.appName) Backup" : document.fileName
             return "\(name).macrobackup"
         }
     }

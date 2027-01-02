@@ -2,7 +2,7 @@
 //  CloudBackupStore.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/16/26.
+//  Created by Shrey Gangwar on 2026-10-16.
 //
 
 import CloudKit
@@ -19,6 +19,7 @@ struct CloudBackup: Identifiable, Hashable {
     let foodCount: Int?
     let logCount: Int?
     let photoCount: Int?
+    let logPhotoCount: Int?
     let chunkCount: Int
     let isFromThisDevice: Bool
     let deviceModel: String?
@@ -55,6 +56,7 @@ final class CloudBackupStore {
         static let foodCount = "foodCount"
         static let logCount = "logCount"
         static let photoCount = "photoCount"
+        static let logPhotoCount = "logPhotoCount"
         static let installID = "installID"
         static let deviceModel = "deviceModel"
         static let isAutomatic = "isAutomatic"
@@ -66,7 +68,7 @@ final class CloudBackupStore {
         static let file = "file"
 
         static let summary = [
-            createdAt, appVersion, byteCount, foodCount, logCount, photoCount,
+            createdAt, appVersion, byteCount, foodCount, logCount, photoCount, logPhotoCount,
             formatVersion, chunkCount, isComplete, installID, deviceModel, isAutomatic,
         ]
     }
@@ -210,6 +212,7 @@ final class CloudBackupStore {
         record[Field.foodCount] = backup.foods.count
         record[Field.logCount] = backup.logs.count
         record[Field.photoCount] = backup.photoCount
+        record[Field.logPhotoCount] = backup.logPhotoCount
         record[Field.formatVersion] = backup.version
         record[Field.chunkCount] = chunkCount
         record[Field.isComplete] = Int64(0)
@@ -456,6 +459,7 @@ final class CloudBackupStore {
             foodCount: record[Field.foodCount] as? Int,
             logCount: record[Field.logCount] as? Int,
             photoCount: record[Field.photoCount] as? Int,
+            logPhotoCount: record[Field.logPhotoCount] as? Int,
             chunkCount: record[Field.chunkCount] as? Int ?? 0,
             isFromThisDevice: (record[Field.installID] as? String).map { $0 == InstallID.current } ?? false,
             deviceModel: record[Field.deviceModel] as? String,

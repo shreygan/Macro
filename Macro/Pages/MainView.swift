@@ -2,7 +2,7 @@
 //  MainView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/3/26.
+//  Created by Shrey Gangwar on 2026-05-03.
 //
 
 import SwiftData
@@ -69,7 +69,9 @@ struct MainView: View {
     @State private var isCoveringTabs = false
     @State private var isReplacingData = false
     @State private var restoreAlert: DataTransferAlert?
-    @State private var unrecoveredRestore: BackupRestoreError?
+    @State private var unsavedPreviousData: URL?
+    @State private var previousDataMessage = BackupRestoreError.unrecoveredMessage
+    @State private var isOfferingPreviousData = false
     @State private var snapshotDocument: ExportDocument?
     @State private var isShowingSnapshotExporter = false
     @State private var libraryPopToRoot = 0
@@ -119,19 +121,13 @@ struct MainView: View {
         .environment(\.replaceAllData, replaceAllData)
         .userSettingsEnvironment()
         .dataTransferAlert($restoreAlert)
-        .alert(
-            "Restore Failed",
-            isPresented: Binding(
-                get: { unrecoveredRestore != nil },
-                set: { if !$0 { unrecoveredRestore = nil } }
-            ),
-            presenting: unrecoveredRestore
-        ) { error in
+        .alert("Restore Failed", isPresented: $isOfferingPreviousData) {
             Button("Save Previous Data") {
-                saveSnapshot(from: error)
+                savePreviousData()
             }
-        } message: { error in
-            Text(error.localizedDescription)
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text(previousDataMessage)
         }
         .fileExporter(
             isPresented: $isShowingSnapshotExporter,
@@ -139,12 +135,25 @@ struct MainView: View {
             contentTypes: [.macroBackup],
             defaultFilename: snapshotFilename
         ) { result in
-            snapshotDocument = nil
-            if case .failure(let error) = result {
-                restoreAlert = .exportFailed(error)
+            switch result {
+            case .success:
+                snapshotDocument?.removeFile()
+            case .failure(let error):
+                previousDataMessage = "Your previous data couldn't be saved. \(error.localizedDescription)"
+                isOfferingPreviousData = true
             }
+            snapshotDocument = nil
         } onCancellation: {
             snapshotDocument = nil
+            isOfferingPreviousData = true
+        }
+        .task {
+            if let previousData = BackupRestorer.unsavedPreviousData {
+                unsavedPreviousData = previousData
+                isOfferingPreviousData = true
+            } else if BackupRestorer.hasUnfinishedPhotos {
+                restoreAlert = .photosNotRestored
+            }
         }
         .task {
             await restoreFromICloudIfNeeded()
@@ -381,8 +390,10 @@ struct MainView: View {
                     backup.remove()
                 } catch let error as BackupRestoreError {
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    if error.snapshotURL != nil {
-                        unrecoveredRestore = error
+                    if let snapshotURL = error.snapshotURL {
+                        unsavedPreviousData = snapshotURL
+                        previousDataMessage = error.localizedDescription
+                        isOfferingPreviousData = true
                     } else {
                         restoreAlert = DataTransferAlert(
                             title: "Restore Failed",
@@ -414,11 +425,11 @@ struct MainView: View {
     }
 
     private var snapshotFilename: String {
-        "Macro Previous Data \(Date().fileNameStamp)"
+        "\(Bundle.main.appName) Previous Data \(Date().fileNameStamp)"
     }
 
-    private func saveSnapshot(from error: BackupRestoreError) {
-        guard let url = error.snapshotURL,
+    private func savePreviousData() {
+        guard let url = unsavedPreviousData,
             FileManager.default.fileExists(atPath: url.path)
         else {
             restoreAlert = DataTransferAlert(

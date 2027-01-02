@@ -457,8 +457,10 @@ enum LogCSV {
     }
 
     private static func location(_ field: (Column) -> String) -> EntryLocation? {
-        let name = field(.location)
-        let address = field(.locationAddress)
+        var name = field(.location)
+        let address = field(.locationAddress).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: ", ")
         var latitude = Double(field(.latitude))
         var longitude = Double(field(.longitude))
 
@@ -468,6 +470,9 @@ enum LogCSV {
         if !isValidCoordinate {
             latitude = nil
             longitude = nil
+            if name.isEmpty {
+                name = address.split(separator: ",").first?.trimmingCharacters(in: .whitespaces) ?? ""
+            }
         }
 
         guard !name.isEmpty || isValidCoordinate else { return nil }
@@ -499,7 +504,7 @@ enum LogCSV {
         _ field: (Column) -> String,
         isComponent: Bool
     ) -> DraftLogEntry? {
-        let type = LibraryCSV.normalized(field(.type))
+        let type = EntryType(rawValue: LibraryCSV.normalized(field(.type)))
         var unit = field(.unit)
         var quantity = Double(field(.quantity)) ?? 1
         if let canonical = LibraryCSV.canonicalUnit(for: unit, includesMass: false) {
@@ -511,9 +516,8 @@ enum LogCSV {
         var draft = DraftLogEntry(
             importID: UUID(uuidString: field(.id)),
             foodID: UUID(uuidString: field(.foodID)),
-            typeRawValue: EntryType(rawValue: type)?.rawValue
-                ?? (isComponent
-                    ? EntryType.ingredient.rawValue : EntryType.food.rawValue),
+            typeRawValue: (type ?? (isComponent ? .ingredient : .food)).rawValue,
+            hasStatedType: type != nil,
             name: field(.name),
             source: field(.source),
             category: field(.category),
