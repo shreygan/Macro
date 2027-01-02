@@ -12,6 +12,7 @@ struct DraftLogEntry: Identifiable, Equatable {
     var importID: UUID?
     var foodID: UUID?
     var typeRawValue: String
+    var hasStatedType = false
     var name: String
     var source: String
     var category: String

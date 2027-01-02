@@ -345,7 +345,9 @@ struct ImportView: View {
                 LogCSV.ExistingLog(id: $0.id, name: $0.name, timestamp: $0.timestamp)
             }
 
-        let result = LogCSV.parse(rows: rows, columns: columns, existing: existing)
+        var result = LogCSV.parse(rows: rows, columns: columns, existing: existing)
+        let library = (try? modelContext.fetch(FetchDescriptor<FoodItem>())) ?? []
+        ImportResolver(context: modelContext).takeTypes(from: library, for: &result.entries)
 
         guard !result.entries.isEmpty || !result.issues.isEmpty else {
             finish(with: .noEntries)
