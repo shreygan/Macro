@@ -93,7 +93,11 @@ enum QuickLogger {
     ) async {
         guard LocationManager.shared.isAuthorized else { return }
         let saved = (try? context.fetch(FetchDescriptor<SavedLocation>())) ?? []
-        let place = await LocationManager.shared.currentPlace(matching: saved)
+        // iOS can pause the search when the phone is locked and finish it hours later, somewhere else.
+        let place = await LocationManager.shared.currentPlace(
+            matching: saved,
+            foundBefore: .now.addingTimeInterval(60)
+        )
         guard let place, entry.modelContext != nil, !entry.isDeleted,
             entry.storedLocation == previous
         else { return }
