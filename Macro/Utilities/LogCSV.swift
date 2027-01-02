@@ -457,8 +457,10 @@ enum LogCSV {
     }
 
     private static func location(_ field: (Column) -> String) -> EntryLocation? {
-        let name = field(.location)
-        let address = field(.locationAddress)
+        var name = field(.location)
+        let address = field(.locationAddress).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: ", ")
         var latitude = Double(field(.latitude))
         var longitude = Double(field(.longitude))
 
@@ -468,6 +470,9 @@ enum LogCSV {
         if !isValidCoordinate {
             latitude = nil
             longitude = nil
+            if name.isEmpty {
+                name = address.split(separator: ",").first?.trimmingCharacters(in: .whitespaces) ?? ""
+            }
         }
 
         guard !name.isEmpty || isValidCoordinate else { return nil }
