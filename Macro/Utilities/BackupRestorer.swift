@@ -74,9 +74,12 @@ struct BackupRestorer {
 
     let context: ModelContext
 
-    static func takeUnfinishedPhotosMark() -> Bool {
-        defer { UserDefaults.standard.removeObject(forKey: unfinishedPhotosKey) }
-        return UserDefaults.standard.bool(forKey: unfinishedPhotosKey)
+    static var hasUnfinishedPhotos: Bool {
+        UserDefaults.standard.bool(forKey: unfinishedPhotosKey)
+    }
+
+    static func clearUnfinishedPhotos() {
+        UserDefaults.standard.removeObject(forKey: unfinishedPhotosKey)
     }
 
     func logsMissingPhotos(from backup: MacroBackup) -> [(log: LoggedEntry, photos: [MacroBackup.PhotoRecord])] {
@@ -116,10 +119,12 @@ struct BackupRestorer {
             try saveOrRollback()
             SyncDeduplicator.run(in: context)
             do {
-                summary.photos = try await attach(photos, from: file)
+                summary.photos = try await attachLogPhotos(photos, from: file)
             } catch {
                 summary.photosIncomplete = true
             }
+            // Merging again skips these drafts, so there's nothing to tell the user to do if their photos fail.
+            summary.photos += (try? await attachDraftPhotos(photos, from: file)) ?? 0
             return summary
         case .replace:
             let snapshot = try await writeSnapshot()
@@ -173,10 +178,24 @@ struct BackupRestorer {
     }
 
     private func attach(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
-        let jobs = photos.jobs
+        let logPhotos = try await attachLogPhotos(photos, from: file)
+        return logPhotos + (try await attachDraftPhotos(photos, from: file))
+    }
+
+    private func attachLogPhotos(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
+        let jobs = photos.jobs.filter { !$0.isDraft }
         guard !jobs.isEmpty else { return 0 }
         UserDefaults.standard.set(true, forKey: Self.unfinishedPhotosKey)
-        defer { UserDefaults.standard.removeObject(forKey: Self.unfinishedPhotosKey) }
+        defer { Self.clearUnfinishedPhotos() }
+        return try await attach(jobs, from: file)
+    }
+
+    private func attachDraftPhotos(_ photos: PendingBackupPhotos, from file: MacroBackupFile) async throws -> Int {
+        try await attach(photos.jobs.filter(\.isDraft), from: file)
+    }
+
+    private func attach(_ jobs: [MacroBackupFile.PhotoJob], from file: MacroBackupFile) async throws -> Int {
+        guard !jobs.isEmpty else { return 0 }
         let container = context.container
         return try await Task.detached(priority: .userInitiated) {
             try file.attachPhotos(jobs, container: container)

@@ -147,8 +147,8 @@ struct MainView: View {
             snapshotDocument = nil
         }
         .task {
-            if BackupRestorer.takeUnfinishedPhotosMark() {
-                toastCenter?.show(.restoredWithoutSomePhotos)
+            if BackupRestorer.hasUnfinishedPhotos {
+                restoreAlert = .photosNotRestored
             }
         }
         .task {

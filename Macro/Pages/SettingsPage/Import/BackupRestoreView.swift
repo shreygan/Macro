@@ -190,8 +190,7 @@ struct BackupRestoreView: View {
         }
         .dataTransferAlert($restoreAlert)
         .onChange(of: syncMonitor.isInitialRestoreInProgress, initial: true) { _, isInProgress in
-            logsMissingPhotos = isInProgress
-                ? 0 : BackupRestorer(context: modelContext).logsMissingPhotos(from: backup).count
+            logsMissingPhotos = isInProgress ? 0 : countLogsMissingPhotos()
         }
         .onLeave { cancelPendingRestore() }
     }
@@ -243,6 +242,10 @@ struct BackupRestoreView: View {
         toastCenter?.show(.backupContinues(String(localized: "Nothing will be erased or restored")))
     }
 
+    private func countLogsMissingPhotos() -> Int {
+        BackupRestorer(context: modelContext).logsMissingPhotos(from: backup).count
+    }
+
     private func restore() {
         guard !isRestoring, !backupStore.isBackingUp else { return }
         isRestoring = true
@@ -255,8 +258,17 @@ struct BackupRestoreView: View {
             do {
                 let result = try await BackupRestorer(context: modelContext)
                     .restore(file, mode: .merge, addsMissingPhotos: addsMissingPhotos)
-                file.remove()
                 Task { await PendingLocationNamer.run(in: modelContext) }
+                guard !result.photosIncomplete else {
+                    withAnimation(.snappy) {
+                        isRestoring = false
+                        logsMissingPhotos = countLogsMissingPhotos()
+                    }
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    restoreAlert = .photosNotRestored
+                    return
+                }
+                file.remove()
                 isRestoring = false
                 toastCenter?.show(.backupRestored(result))
                 dismissSettings()
@@ -275,19 +287,8 @@ struct BackupRestoreView: View {
 }
 
 extension Toast {
-    static var restoredWithoutSomePhotos: Toast {
-        Toast(
-            group: Toast.dataTransferGroup,
-            kind: .warning,
-            symbol: "exclamationmark.triangle",
-            title: String(localized: "Restored Without Some Photos"),
-            message: String(localized: "Merge again with Add Missing Photos on")
-        )
-    }
-
     static func backupRestored(_ summary: BackupRestoreSummary) -> Toast {
-        if summary.photosIncomplete { return .restoredWithoutSomePhotos }
-        return Toast(
+        Toast(
             group: Toast.dataTransferGroup,
             kind: .success,
             symbol: "checkmark",

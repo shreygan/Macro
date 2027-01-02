@@ -27,6 +27,7 @@ struct DataTransferAlert: Identifiable {
     let id = UUID()
     let title: String
     let message: String
+    var onDismiss: (() -> Void)?
 
     static func selectionFailed(_ error: Error) -> DataTransferAlert {
         DataTransferAlert(
@@ -98,6 +99,13 @@ struct DataTransferAlert: Identifiable {
     static let devBackup = DataTransferAlert(
         title: "Made by Macro Dev",
         message: "Backups from Macro Dev can only be restored in Macro Dev."
+    )
+
+    static let photosNotRestored = DataTransferAlert(
+        title: "Some Photos Weren't Restored",
+        message:
+            "To add the rest, restore the same backup again with Merge and Add Missing Photos on.",
+        onDismiss: BackupRestorer.clearUnfinishedPhotos
     )
 
     static func saveFailed(_ error: Error) -> DataTransferAlert {
@@ -182,8 +190,8 @@ extension View {
                 set: { if !$0 { alert.wrappedValue = nil } }
             ),
             presenting: alert.wrappedValue
-        ) { _ in
-            Button("OK", role: .cancel) {}
+        ) { presented in
+            Button("OK", role: .cancel) { presented.onDismiss?() }
         } message: { presented in
             Text(presented.message)
         }

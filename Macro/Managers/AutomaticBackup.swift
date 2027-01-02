@@ -133,7 +133,9 @@ enum AutomaticBackup {
             return false
         }
 
-        guard !store.isBackingUp, !isDataChangeInProgress,
+        // The photos a restore didn't get to may only be in the backup this would replace.
+        guard !BackupRestorer.hasUnfinishedPhotos,
+            !store.isBackingUp, !isDataChangeInProgress,
             await waitForSync(syncMonitor),
             !store.isBackingUp, !isDataChangeInProgress
         else {
