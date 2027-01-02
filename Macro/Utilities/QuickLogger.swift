@@ -2,7 +2,7 @@
 //  QuickLogger.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/8/26.
+//  Created by Shrey Gangwar on 2026-10-08.
 //
 
 import Foundation
@@ -68,10 +68,18 @@ enum QuickLogger {
         of entry: LoggedEntry,
         awaitingCurrent: Bool,
         replacing previous: EntryLocation? = nil,
+        recordsRecent: Bool = true,
         in context: ModelContext
     ) {
         if awaitingCurrent {
-            Task { await attachLocation(to: entry, replacing: previous, in: context) }
+            Task {
+                await attachLocation(
+                    to: entry,
+                    replacing: previous,
+                    recordsRecent: recordsRecent,
+                    in: context
+                )
+            }
         } else if entry.needsLocationName {
             Task { await PendingLocationNamer.run(in: context) }
         }
@@ -80,6 +88,7 @@ enum QuickLogger {
     static func attachLocation(
         to entry: LoggedEntry,
         replacing previous: EntryLocation? = nil,
+        recordsRecent: Bool = true,
         in context: ModelContext
     ) async {
         guard LocationManager.shared.isAuthorized else { return }
@@ -90,7 +99,9 @@ enum QuickLogger {
         else { return }
 
         apply(place, to: entry, in: context)
-        RecentLocationStore.record(place, usedAt: entry.timestamp, in: context)
+        if recordsRecent {
+            RecentLocationStore.record(place, usedAt: entry.timestamp, in: context)
+        }
         do {
             try context.save()
         } catch {

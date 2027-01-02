@@ -2,7 +2,7 @@
 //  EntryToasts.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/8/26.
+//  Created by Shrey Gangwar on 2026-10-08.
 //
 
 import SwiftData
@@ -252,9 +252,14 @@ extension Toast {
         let day = calendar.logicalDay(for: timestamp, dayStartMinutes: dayStartMinutes)
         let today = calendar.logicalDay(for: .now, dayStartMinutes: dayStartMinutes)
         let title = HydrationLogger.loggedTitle(forDay: day, logicalToday: today)
-        let isNow = day == today && abs(timestamp.timeIntervalSinceNow) < 5 * 60
+        let isNow = day == today && HydrationLogger.isForNow(timestamp)
         let time = isNow ? nil : timestamp.formatted(date: .omitted, time: .shortened).lowercased()
         return (title, time)
+    }
+
+    private static func locationName(of entry: LoggedEntry) -> String? {
+        guard !entry.isDeleted, entry.modelContext != nil else { return nil }
+        return entry.locationName
     }
 
     static func entryLogged(
@@ -277,11 +282,7 @@ extension Toast {
                 ? unit.formattedAmount(entry.volumeML)
                 : String(localized: "\(EntryHelper.formatMacro(entry.calories)) kcal"),
             time: when.time,
-            location: {
-                guard !entry.isDeleted, entry.modelContext != nil, !entry.needsLocationName
-                else { return nil }
-                return entry.locationName
-            },
+            location: { locationName(of: entry) },
             action: Toast.Action(title: String(localized: "Edit")) { [weak presenter] in
                 guard !entry.isDeleted, entry.modelContext != nil else { return }
                 presenter?.presentSheet(
@@ -327,6 +328,7 @@ extension Toast {
             message: [entry.name, entry.sizeName].compactMap(\.self).joined(separator: " · "),
             messageDetail: unit.formattedAmount(entry.volumeML),
             time: when.time,
+            location: { locationName(of: entry) },
             action: Toast.Action(title: String(localized: "Edit")) { [weak presenter] in
                 guard !entry.isDeleted, entry.modelContext != nil else { return }
                 presenter?.presentSheet(

@@ -2,7 +2,7 @@
 //  HydrationLogger.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/18/26.
+//  Created by Shrey Gangwar on 2026-10-18.
 //
 
 import Foundation
@@ -35,6 +35,7 @@ enum HydrationLogger {
     static let menuRecentAmountLimit = 2
     static let recentAmountLimit = 3
     static let recentLogLimit = 50
+    private static let nowTolerance: TimeInterval = 5 * 60
 
     static func isSameVolume(_ lhs: Double, _ rhs: Double) -> Bool {
         abs(lhs - rhs) < 0.5
@@ -63,10 +64,12 @@ enum HydrationLogger {
         context.insert(entry)
         entry.isHydrationLog = true
         apply(drink, volumeML: volumeML, sizeName: sizeName, to: entry)
-        if let location = defaultLocation(for: drink, in: context) {
-            entry.setLocation(location, in: context)
-            RecentLocationStore.record(location, usedAt: timestamp, in: context)
-        }
+        let defaultLocation = defaultLocation(for: drink, in: context)
+        // For another day or time, where you are now would be the wrong place.
+        let findsLocation = defaultLocation == nil && isForNow(timestamp)
+        let location = findsLocation ? QuickLogger.readyLocation(for: drink, in: context) : defaultLocation
+        entry.setLocation(location, in: context)
+        RecentLocationStore.record(defaultLocation, usedAt: timestamp, in: context)
 
         do {
             try context.save()
@@ -74,7 +77,19 @@ enum HydrationLogger {
             context.rollback()
             throw error
         }
+        if findsLocation {
+            QuickLogger.finishLocation(
+                of: entry,
+                awaitingCurrent: location == nil,
+                recordsRecent: false,
+                in: context
+            )
+        }
         return entry
+    }
+
+    static func isForNow(_ timestamp: Date) -> Bool {
+        abs(timestamp.timeIntervalSinceNow) < nowTolerance
     }
 
     static func defaultLocation(for drink: FoodItem, in context: ModelContext) -> EntryLocation? {
