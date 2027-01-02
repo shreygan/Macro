@@ -2,9 +2,12 @@
 //  ReorderableRows.swift
 //  Macro
 //
+//  Created by Shrey Gangwar on 2026-10-18.
+//
 
 import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ReorderableRows<Item: Identifiable, Row: View>: View where Item.ID == UUID {
     @Binding var items: [Item]
@@ -87,7 +90,9 @@ private struct ReorderDragItem: Transferable, Identifiable {
     let id: UUID
 
     static var transferRepresentation: some TransferRepresentation {
-        ProxyRepresentation(exporting: \.id.uuidString)
+        // Not text, or a text field the row is dropped on types it in.
+        DataRepresentation(exportedContentType: .data) { Data($0.id.uuidString.utf8) }
+            .visibility(.ownProcess)
     }
 }
 
