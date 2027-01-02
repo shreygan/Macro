@@ -134,6 +134,7 @@ struct BackupRestorer {
             }
             // Merging again skips these drafts, so there's nothing to tell the user to do if their photos fail.
             summary.photos += (try? await attachDraftPhotos(photos, from: file)) ?? 0
+            AutomaticBackup.clearLoss()
             return summary
         case .replace:
             let snapshot = try await writeSnapshot()
@@ -152,6 +153,7 @@ struct BackupRestorer {
                 summary.photos = try await attach(photos, from: file)
                 try? AppSeeder.seedDefaults(into: context)
                 snapshot.remove()
+                AutomaticBackup.clearLoss()
                 return summary
             } catch {
                 // The temporary folder is cleared at launch, and Macro may be closed while this runs.

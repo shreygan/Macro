@@ -653,6 +653,7 @@ struct ICloudView: View {
             defer { busyBackupID = nil }
             do {
                 try await backupStore.delete(backup)
+                if backup.isAutomatic { AutomaticBackup.clearLoss() }
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 alert = DataTransferAlert(

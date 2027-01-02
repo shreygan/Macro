@@ -204,6 +204,10 @@ enum AutomaticBackup {
         return true
     }
 
+    static func clearLoss() {
+        UserDefaults.standard.removeObject(forKey: lastSkipKey)
+    }
+
     private static func setLastProblem(failure: String? = nil, skip: String? = nil) {
         UserDefaults.standard.set(failure, forKey: lastFailureKey)
         UserDefaults.standard.set(skip, forKey: lastSkipKey)
