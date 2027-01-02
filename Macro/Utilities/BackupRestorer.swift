@@ -106,6 +106,12 @@ struct BackupRestorer {
         }
     }
 
+    func logCount(missingFrom backup: MacroBackup) -> Int {
+        let ids = Set(backup.logs.map(\.id))
+        let logs = (try? context.fetch(FetchDescriptor<LoggedEntry>(predicate: #Predicate { $0.parentEntry == nil }))) ?? []
+        return logs.count { !ids.contains($0.id) }
+    }
+
     func restore(_ file: MacroBackupFile, mode: BackupRestoreMode, addsMissingPhotos: Bool = false) async throws
         -> BackupRestoreSummary
     {

@@ -30,6 +30,7 @@ struct BackupRestoreView: View {
     @State private var addsMissingPhotos = false
     @State private var isRestoring = false
     @State private var showReplaceConfirmation = false
+    @State private var lostLogCount = 0
     @State private var restoreAlert: DataTransferAlert?
     @State private var pendingRestore: PendingBackupFollowUp?
 
@@ -51,6 +52,21 @@ struct BackupRestoreView: View {
         case (.replace, false):
             return "Erases all data on this device, then restores the backup exactly, including settings and list order."
         }
+    }
+
+    private var replaceMessage: String {
+        guard lostLogCount > 0 else {
+            return syncMonitor.hasAccess
+                ? String(localized: "Everything currently in Macro, on all your devices and in iCloud, will be replaced with the contents of this backup. This can't be undone.")
+                : String(localized: "Everything currently in Macro on this device will be replaced with the contents of this backup. This can't be undone.")
+        }
+        let lost = lostLogCount == 1
+            ? String(localized: "1 log isn't in this backup and will be lost.")
+            : String(localized: "\(lostLogCount) logs aren't in this backup and will be lost.")
+        let replaced = syncMonitor.hasAccess
+            ? String(localized: "Everything in Macro, on all your devices and in iCloud, will be replaced. This can't be undone.")
+            : String(localized: "Everything in Macro on this device will be replaced. This can't be undone.")
+        return "\(lost) \(replaced)"
     }
 
     private var logCount: Int {
@@ -144,6 +160,7 @@ struct BackupRestoreView: View {
                                     topPadding: 0
                                 ) {
                                     if mode == .replace {
+                                        lostLogCount = BackupRestorer(context: modelContext).logCount(missingFrom: backup)
                                         showReplaceConfirmation = true
                                     } else {
                                         restore()
@@ -182,11 +199,7 @@ struct BackupRestoreView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(
-                syncMonitor.hasAccess
-                    ? "Everything currently in Macro, on all your devices and in iCloud, will be replaced with the contents of this backup. This can't be undone."
-                    : "Everything currently in Macro on this device will be replaced with the contents of this backup. This can't be undone."
-            )
+            Text(replaceMessage)
         }
         .dataTransferAlert($restoreAlert)
         .onChange(of: syncMonitor.isInitialRestoreInProgress, initial: true) { _, isInProgress in
