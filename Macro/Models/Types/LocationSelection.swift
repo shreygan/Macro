@@ -2,7 +2,7 @@
 //  LocationSelection.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/12/26.
+//  Created by Shrey Gangwar on 2026-10-12.
 //
 
 import CoreLocation
@@ -66,6 +66,13 @@ enum LocationSelection: Equatable {
     func isChosenDifferently(from initial: LocationSelection) -> Bool {
         guard !(isCurrent && initial.isCurrent) else { return false }
         return self != initial
+    }
+
+    // A new log's place can arrive, or get its name, while the log is open. Without this, saving
+    // would put the old one back.
+    mutating func follow(from old: EntryLocation?, to new: EntryLocation?) {
+        guard self == LocationSelection(old) else { return }
+        self = LocationSelection(new)
     }
 
     var isCurrent: Bool {
