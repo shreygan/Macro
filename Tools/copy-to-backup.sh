@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Turns a copy from Tools/save-macro-copy.sh into a .macrobackup file, using a simulator with no Apple Account.
 # To restore it: AirDrop it to the iPhone, save it to Files, then Macro › Settings › Import › Full Backup.
-# The checked-out code has to be as new as the version that saved the copy, or newer.
+# The checked-out code has to be as new as the version that saved the copy, or newer: older code drops newer fields.
 # Usage: Tools/copy-to-backup.sh "Ω Extra/Real Copies/<copy>.store" [output.macrobackup]
 set -euo pipefail
 start_dir=$PWD
@@ -32,7 +32,8 @@ xcodebuild build -project Macro.xcodeproj -scheme "Macro Debug" -configuration D
     -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$build_dir" >"$build_dir/copy-to-backup.log" 2>&1 \
     || { grep -E 'error:' "$build_dir/copy-to-backup.log" | sort -u >&2; fail "Build failed. Full log: $build_dir/copy-to-backup.log"; }
 
-trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl uninstall "$udid" $bundle_id
 xcrun simctl install "$udid" "$build_dir/Build/Products/Debug-iphonesimulator/Macro.app"
@@ -41,8 +42,18 @@ mkdir -p "$support/.default_SUPPORT"
 cp "$copy" "$support/default.store"
 [[ ! -d "$photos" ]] || cp -cR "$photos" "$support/.default_SUPPORT/_EXTERNAL_DATA"
 
+fields() {
+    sqlite3 "$1" "select m.name || '.' || c.name from sqlite_master m, pragma_table_info(m.name) c where m.type = 'table' and m.name glob 'Z[A-Z]*' order by 1;"
+}
+
 echo "Exporting…"
-result=$(SIMCTL_CHILD_EXPORT_COPY_TO="$output" xcrun simctl launch --console-pty "$udid" $bundle_id 2>&1 | tr -d '\r' | grep -aoE '(EXPORTED|FAILED) .*' | head -1) || true
+backup="$work/copy.macrobackup"
+result=$(SIMCTL_CHILD_EXPORT_COPY_TO="$backup" xcrun simctl launch --console-pty "$udid" $bundle_id 2>&1 | tr -d '\r' | grep -aoE '(EXPORTED|FAILED) .*' | head -1) || true
 expected=$(sqlite3 "file:$copy?immutable=1" "select 'EXPORTED ' || (select count(*) from ZLOGGEDENTRY where ZPARENTENTRY is null) || ' ' || (select count(*) from ZFOODITEM) || ' ' || (select count(*) from ZENTRYPHOTO);")
-[[ "$result" == "$expected" ]] || fail "The backup doesn't match the copy, so don't use it. Expected \"$expected\", got \"${result:-nothing}\"."
+[[ "$result" == "$expected" ]] || fail "The backup didn't match the copy, so it wasn't kept. Expected \"$expected\", got \"${result:-nothing}\"."
+before=$(fields "file:$copy?immutable=1")
+after=$(fields "$support/default.store")
+dropped=$(LC_ALL=C comm -23 <(echo "$before") <(echo "$after"))
+[[ -n "$before" && -z "$dropped" ]] || fail "This code dropped fields the copy has, so no backup was made. Check out code at least as new as the copy. Dropped: ${dropped//$'\n'/, }"
+mv "$backup" "$output"
 echo "Made $output"
