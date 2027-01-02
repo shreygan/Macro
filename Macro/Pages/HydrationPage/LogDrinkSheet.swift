@@ -2,7 +2,7 @@
 //  LogDrinkSheet.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/18/26.
+//  Created by Shrey Gangwar on 2026-10-18.
 //
 
 import SwiftData
@@ -671,13 +671,12 @@ struct LogDrinkSheet: View {
                                         timeSelection: $timestamp
                                     )
 
-                                    if editingEntry.location != nil || !locationSelection.isNone {
-                                        LocationRow(
-                                            selection: $locationSelection,
-                                            food: selectedDrink,
-                                            logDate: timestamp
-                                        )
-                                    }
+                                    LocationRow(
+                                        selection: $locationSelection,
+                                        food: selectedDrink,
+                                        logDate: timestamp,
+                                        promptsForPermission: false
+                                    )
 
                                     Button {
                                         openDetails(for: editingEntry)
@@ -803,6 +802,9 @@ struct LogDrinkSheet: View {
                 guard !Task.isCancelled else { return }
                 refreshTimestamp()
             }
+        }
+        .onChange(of: editingEntry?.location) { oldLocation, newLocation in
+            locationSelection.follow(from: oldLocation, to: newLocation)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

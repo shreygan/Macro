@@ -2,7 +2,7 @@
 //  LocationManager.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 10/12/26.
+//  Created by Shrey Gangwar on 2026-10-12.
 //
 
 import CoreLocation
@@ -98,9 +98,10 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
 
     func currentPlace(
         matching saved: [SavedLocation] = [],
+        foundBefore deadline: Date = .distantFuture,
         timeout: Duration = .seconds(8)
     ) async -> EntryLocation? {
-        guard let fix = await currentLocation(timeout: timeout) else { return nil }
+        guard let fix = await currentLocation(timeout: timeout), fix.timestamp < deadline else { return nil }
         if !isReducedAccuracy, let match = SavedLocation.nearest(to: fix, in: saved) {
             return match.entryLocation
         }

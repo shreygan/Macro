@@ -1155,6 +1155,9 @@ struct LoggedEntryDetailView: View {
             showPortionInDisplayUnit()
             loadRecentDrinkAmounts()
         }
+        .onChange(of: entry.location) { oldLocation, newLocation in
+            locationSelection.follow(from: oldLocation, to: newLocation)
+        }
         .onChange(of: portionUnitSelection) { oldUnit, newUnit in
             guard oldUnit != newUnit, !skipsPortionRescale, let servingWeight = activeServingWeight else {
                 return
