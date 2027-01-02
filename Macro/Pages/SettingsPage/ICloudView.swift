@@ -609,7 +609,7 @@ struct ICloudView: View {
                 if purpose == .saveToFiles {
                     let named = try MacroBackupFile.moveToNamedTemporaryURL(
                         downloaded.url,
-                        name: "Macro Backup \(backup.createdAt.fileNameStamp)"
+                        name: "\(Bundle.main.appName) Backup \(backup.createdAt.fileNameStamp)"
                     )
                     let presenter = PresentationWaiter.topPresentedController()
                     savedBackupURL = named

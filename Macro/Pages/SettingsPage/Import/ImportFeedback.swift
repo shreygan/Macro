@@ -2,7 +2,7 @@
 //  ImportFeedback.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/30/26.
+//  Created by Shrey Gangwar on 2026-09-30.
 //
 
 import SwiftUI
@@ -93,6 +93,11 @@ struct DataTransferAlert: Identifiable {
         title: "Update Required",
         message:
             "This backup was made with a newer version of Macro. Update the app to restore it."
+    )
+
+    static let devBackup = DataTransferAlert(
+        title: "Made by Macro Dev",
+        message: "Backups from Macro Dev can only be restored in Macro Dev."
     )
 
     static func saveFailed(_ error: Error) -> DataTransferAlert {

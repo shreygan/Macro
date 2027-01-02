@@ -20,7 +20,8 @@ output=$(absolute "${2:-${copy%.store}.macrobackup}")
 [[ ! -e "$output" ]] || fail "$output already exists."
 photos="$(dirname "$copy")/Photos"
 
-bundle_id=com.Shreyanka.Macro
+# The real app's ID, as Macro refuses backups made by Macro Dev.
+bundle_id=com.shreygangwar.Macro
 simulator="Macro Copy"
 build_dir=~/Library/Developer/Xcode/DerivedData/Macro-Copy
 udid=$(xcrun simctl list devices available | awk -F'[()]' -v name="$simulator" '$1 ~ "^ *" name " $" { print $2; exit }')
@@ -29,7 +30,8 @@ udid=$(xcrun simctl list devices available | awk -F'[()]' -v name="$simulator" '
 mkdir -p "$build_dir"
 echo "Building Macro for the simulator…"
 xcodebuild build -project Macro.xcodeproj -scheme "Macro Debug" -configuration Debug \
-    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$build_dir" >"$build_dir/copy-to-backup.log" 2>&1 \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$build_dir" \
+    APP_BUNDLE_ID=$bundle_id >"$build_dir/copy-to-backup.log" 2>&1 \
     || { grep -E 'error:' "$build_dir/copy-to-backup.log" | sort -u >&2; fail "Build failed. Full log: $build_dir/copy-to-backup.log"; }
 
 work=$(mktemp -d)

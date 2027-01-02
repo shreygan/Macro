@@ -13,11 +13,13 @@ import UniformTypeIdentifiers
 nonisolated struct MacroBackup: Codable, Sendable {
     static let formatIdentifier = "com.macro.backup"
     static let currentVersion = 2
+    private static let devBundleID = "com.Shreyanka.Macro"
 
     var format: String = formatIdentifier
     var version: Int = currentVersion
     var createdAt: Date
     var appVersion: String?
+    var bundleID: String?
 
     var user: UserRecord?
     var goals: [GoalRecord]
@@ -246,6 +248,11 @@ nonisolated struct MacroBackup: Codable, Sendable {
         var lastUsed: Date
     }
 
+    // Macro Dev holds test data, which must never reach the real app.
+    var isDevBackupInRealApp: Bool {
+        bundleID == Self.devBundleID && Bundle.main.bundleIdentifier != Self.devBundleID
+    }
+
     var photoCount: Int {
         logPhotoCount + drafts.reduce(0) { $0 + $1.photos.count }
     }
@@ -298,6 +305,7 @@ extension MacroBackup {
             createdAt: Date(),
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"]
                 as? String,
+            bundleID: Bundle.main.bundleIdentifier,
             user: user.map {
                 UserRecord(
                     name: $0.name,

@@ -2,7 +2,7 @@
 //  ImportView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 5/28/26.
+//  Created by Shrey Gangwar on 2026-05-28.
 //
 
 import SwiftData
@@ -286,6 +286,12 @@ struct ImportView: View {
         guard file.backup.version <= MacroBackup.currentVersion else {
             file.remove()
             finish(with: .newerBackup)
+            return
+        }
+
+        guard !file.backup.isDevBackupInRealApp else {
+            file.remove()
+            finish(with: .devBackup)
             return
         }
 

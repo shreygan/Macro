@@ -2,7 +2,7 @@
 //  ExportView.swift
 //  Macro
 //
-//  Created by Shrey Gangwar on 9/29/26.
+//  Created by Shrey Gangwar on 2026-09-29.
 //
 
 import SwiftData
@@ -297,7 +297,7 @@ struct ExportView: View {
                 return (
                     ExportDocument(data: Data(csv.utf8)),
                     .commaSeparatedText,
-                    "Macro Library \(dateStamp)\(suffix)"
+                    "\(Bundle.main.appName) Library \(dateStamp)\(suffix)"
                 )
             }
         }
@@ -369,7 +369,7 @@ struct ExportView: View {
                 return (
                     ExportDocument(data: Data(LogCSV.export(logs).utf8)),
                     .commaSeparatedText,
-                    "Macro Logs \(dateStamp)\(suffix)"
+                    "\(Bundle.main.appName) Logs \(dateStamp)\(suffix)"
                 )
             }
         }
@@ -423,7 +423,7 @@ struct ExportView: View {
                     at: try MacroBackupFile.temporaryURL()
                 )
 
-                let filename = "Macro Backup \(dateStamp)"
+                let filename = "\(Bundle.main.appName) Backup \(dateStamp)"
                 return (
                     ExportDocument(fileURL: file.url, fileName: filename),
                     .macroBackup,

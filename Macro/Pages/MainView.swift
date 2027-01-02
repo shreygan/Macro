@@ -419,7 +419,7 @@ struct MainView: View {
     }
 
     private var snapshotFilename: String {
-        "Macro Previous Data \(Date().fileNameStamp)"
+        "\(Bundle.main.appName) Previous Data \(Date().fileNameStamp)"
     }
 
     private func saveSnapshot(from error: BackupRestoreError) {
