@@ -239,9 +239,18 @@ nonisolated struct MacroBackupFile: Sendable {
 
         for job in jobs {
             try autoreleasepool {
-                let owner = context.model(for: job.owner)
+                // Fetched, as model(for:) also returns a deleted log, and reading its photos crashes.
+                let id = job.owner
+                let log = job.isDraft ? nil : try context.fetch(
+                    FetchDescriptor<LoggedEntry>(predicate: #Predicate { $0.persistentModelID == id })
+                ).first
+                let draft = job.isDraft ? try context.fetch(
+                    FetchDescriptor<EntryDraft>(predicate: #Predicate { $0.persistentModelID == id })
+                ).first : nil
+                guard log != nil || draft != nil else { return }
+
                 // Photos have no ID, so their data tells which ones the log already has.
-                let existing = (owner as? LoggedEntry)?.photos ?? []
+                let existing = log?.photos ?? []
                 var unmatched = existing.map(\.imageData)
                 var orders = Set(existing.map(\.displayOrder))
 
@@ -270,10 +279,10 @@ nonisolated struct MacroBackupFile: Sendable {
                         displayOrder: order
                     )
                     context.insert(photo)
-                    if job.isDraft {
-                        photo.parentDraft = owner as? EntryDraft
+                    if let draft {
+                        photo.parentDraft = draft
                     } else {
-                        photo.parentEntry = owner as? LoggedEntry
+                        photo.parentEntry = log
                     }
                     batchBytes += data.count
                     attachedCount += 1
