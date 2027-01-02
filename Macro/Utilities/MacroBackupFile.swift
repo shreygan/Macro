@@ -75,6 +75,12 @@ nonisolated struct MacroBackupFile: Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 
+    func moved(to folder: URL) throws -> MacroBackupFile {
+        let destination = folder.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: destination)
+        return MacroBackupFile(url: destination, backup: backup, byteCount: byteCount)
+    }
+
     static func ensureFreeSpace(for bytes: Int64) throws {
         let values = try FileManager.default.temporaryDirectory.resourceValues(
             forKeys: [.volumeAvailableCapacityForImportantUsageKey]

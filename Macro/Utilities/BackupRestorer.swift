@@ -63,19 +63,28 @@ enum BackupRestoreError: LocalizedError {
         case .recovered(let error):
             return "The backup couldn't be restored, so your previous data was put back. \(error.localizedDescription)"
         case .unrecovered(let error, _):
-            return "The backup couldn't be restored and your previous data couldn't be put back automatically. Save a copy of your previous data now, then restore it from Import › Full Backup. \(error.localizedDescription)"
+            return "\(Self.unrecoveredMessage) \(error.localizedDescription)"
         }
     }
+
+    static let unrecoveredMessage = "The backup couldn't be restored and your previous data couldn't be put back automatically. Save a copy of your previous data now, then restore it from Import › Full Backup."
 }
 
 @MainActor
 struct BackupRestorer {
     private static let unfinishedPhotosKey = "hasUnfinishedPhotoRestore"
+    private static let previousDataFolder = URL.applicationSupportDirectory
+        .appending(path: "Previous Data", directoryHint: .isDirectory)
 
     let context: ModelContext
 
     static var hasUnfinishedPhotos: Bool {
         UserDefaults.standard.bool(forKey: unfinishedPhotosKey)
+    }
+
+    static var unsavedPreviousData: URL? {
+        let files = try? FileManager.default.contentsOfDirectory(at: previousDataFolder, includingPropertiesForKeys: nil)
+        return files?.first { $0.pathExtension == "macrobackup" }
     }
 
     static func clearUnfinishedPhotos() {
@@ -145,10 +154,13 @@ struct BackupRestorer {
                 snapshot.remove()
                 return summary
             } catch {
+                // The temporary folder is cleared at launch, and Macro may be closed while this runs.
+                let snapshot = (try? snapshot.moved(to: Self.previousDataFolder)) ?? snapshot
                 do {
                     let previousPhotos = PendingBackupPhotos()
                     _ = try replaceRecords(with: snapshot.backup, photos: previousPhotos)
-                    _ = try await attach(previousPhotos, from: snapshot)
+                    // Without the unfinished photos mark, whose alert says to restore the backup that just failed.
+                    _ = try await attach(previousPhotos.jobs, from: snapshot)
                     snapshot.remove()
                     throw BackupRestoreError.recovered(error)
                 } catch let restoreError as BackupRestoreError {
@@ -203,7 +215,9 @@ struct BackupRestorer {
     }
 
     private func writeSnapshot() async throws -> MacroBackupFile {
-        try await MacroBackupFile.create(from: context, at: MacroBackupFile.temporaryURL())
+        // Made now, as a full disk is a likely reason for needing it later.
+        try FileManager.default.createDirectory(at: Self.previousDataFolder, withIntermediateDirectories: true)
+        return try await MacroBackupFile.create(from: context, at: MacroBackupFile.temporaryURL())
     }
 
     private func saveOrRollback() throws {

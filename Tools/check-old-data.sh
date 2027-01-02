@@ -77,7 +77,7 @@ check() {
         rm -f "$target"*(N)
         cp "$file" "$target"
     fi
-    result=$(TMPDIR="$work/" "$app/Contents/MacOS/Check" "$target" "$work" 2>/dev/null | grep -aE '^(OPENED|FAILED) ' | tail -1) || true
+    result=$(CFFIXED_USER_HOME="$work" TMPDIR="$work/" "$app/Contents/MacOS/Check" "$target" "$work" 2>/dev/null | grep -aE '^(OPENED|FAILED) ' | tail -1) || true
     [[ "$result" == OPENED* ]] || { echo "${${result#FAILED }:-Macro crashed opening it}"; return 1; }
 
     if [[ "$file" == *.store ]]; then

@@ -133,8 +133,8 @@ enum AutomaticBackup {
             return false
         }
 
-        // The photos a restore didn't get to may only be in the backup this would replace.
-        guard !BackupRestorer.hasUnfinishedPhotos,
+        // After a failed restore, the data to go back to may only be in the backup this would replace.
+        guard !BackupRestorer.hasUnfinishedPhotos, BackupRestorer.unsavedPreviousData == nil,
             !store.isBackingUp, !isDataChangeInProgress,
             await waitForSync(syncMonitor),
             !store.isBackingUp, !isDataChangeInProgress
